@@ -1,6 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import MessagesPanel from './MessagesPanel';
 import { Notice, EmptyState } from './ui';
+import { getSavedBase, saveBase, fetchServerInfo, normalizeBase } from './server';
 import { loadSettings, saveSettings, useCollapseLines, autoCollapseLines, useViewportHeight, COLLAPSE_LINE_OPTIONS } from './settings';
 import { 
   Send, 
@@ -27,11 +28,17 @@ import {
   Rows3
 } from 'lucide-react';
 
-const API_BASE = import.meta.env.VITE_API_BASE || "https://meowapi.3geeks.top";
 const USERNAME_RULE = '用户名需为 3–32 位，只能包含字母、数字和 _ . -，并以字母或数字开头';
 
 export default function App() {
   // --- 状态定义 ---
+  const [apiBase, setApiBase] = useState(getSavedBase);
+  const API_BASE = apiBase;
+  // 服务器信息：checking / ok / error；registration 为 open / invite / closed
+  const [serverInfo, setServerInfo] = useState({ status: apiBase ? 'checking' : 'error', registration: 'open' });
+  const [editingServer, setEditingServer] = useState(!apiBase);
+  const [serverInput, setServerInput] = useState(apiBase);
+  const [inviteCode, setInviteCode] = useState('');
   const [user, setUser] = useState(() => {
     const saved = localStorage.getItem('meow_user'); 
     return saved ? JSON.parse(saved) : null;
@@ -68,6 +75,16 @@ export default function App() {
   const [pwMessage, setPwMessage] = useState({ type: '', text: '' });
   const [nameInput, setNameInput] = useState({ newUsername: '', password: '' });
   const [nameMessage, setNameMessage] = useState({ type: '', text: '' });
+
+  useEffect(() => {
+    if (!apiBase) return;
+    let cancelled = false;
+    setServerInfo(info => ({ ...info, status: 'checking' }));
+    fetchServerInfo(apiBase)
+      .then(info => { if (!cancelled) setServerInfo({ status: 'ok', registration: info.registration || 'open' }); })
+      .catch(() => { if (!cancelled) setServerInfo({ status: 'error', registration: 'open' }); });
+    return () => { cancelled = true; };
+  }, [apiBase]);
 
   // --- 辅助功能 ---
   const copyToClipboard = (text, type = "") => {
@@ -106,7 +123,7 @@ export default function App() {
       const res = await fetch(`${API_BASE}/register`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ username, password: authInput.password })
+        body: JSON.stringify({ username, password: authInput.password, invite_code: inviteCode.trim() || undefined })
       });
       if (!res.ok) {
         setLoginError(await readError(res, '注册失败'));
@@ -566,7 +583,8 @@ export default function App() {
   }
 
   if (!user) {
-    const isLogin = authMode === 'login';
+    const registrationClosed = serverInfo.status === 'ok' && serverInfo.registration === 'closed';
+    const isLogin = authMode === 'login' || registrationClosed;
     const switchMode = (mode) => {
       setAuthMode(mode);
       setLoginError('');
@@ -580,11 +598,27 @@ export default function App() {
           <h1 className="text-xl font-semibold text-slate-900">Meow</h1>
           <p className="text-slate-500 text-sm mt-1">你的私人通知中转站</p>
         </div>
-        <div className="grid grid-cols-2 p-1 rounded-xl bg-slate-100 mb-6">
+        <ServerPicker
+          apiBase={apiBase}
+          info={serverInfo}
+          editing={editingServer || !apiBase}
+          input={serverInput}
+          onInput={setServerInput}
+          onEdit={() => { setServerInput(apiBase); setEditingServer(true); }}
+          onCancel={apiBase ? () => setEditingServer(false) : null}
+          onSave={() => {
+            const base = normalizeBase(serverInput);
+            if (!/^https?:\/\/\S+$/.test(base)) { setLoginError('服务器地址需以 https:// 或 http:// 开头'); return; }
+            setLoginError('');
+            setApiBase(saveBase(base));
+            setEditingServer(false);
+          }}
+        />
+        {!registrationClosed && <div className="grid grid-cols-2 p-1 rounded-xl bg-slate-100 mb-6">
           {[['login', '登录'], ['register', '注册']].map(([mode, label]) => (
             <button key={mode} type="button" onClick={() => switchMode(mode)} className={`h-9 rounded-lg text-sm font-medium transition ${authMode === mode ? 'bg-white text-slate-900 shadow-sm' : 'text-slate-500 hover:text-slate-700'}`}>{label}</button>
           ))}
-        </div>
+        </div>}
         {loginError && <Notice type="error" text={loginError} className="mb-4" />}
         {isLogin ? (
           <form onSubmit={handleLogin} className="space-y-4">
@@ -609,6 +643,11 @@ export default function App() {
             <Field label="确认密码">
               <input type="password" autoComplete="new-password" className="input" value={authInput.confirmPassword} onChange={onAuth('confirmPassword')} />
             </Field>
+            {serverInfo.registration === 'invite' && (
+              <Field label="邀请码" hint="该服务器需要邀请码才能注册">
+                <input type="text" className="input" value={inviteCode} onChange={e => { setInviteCode(e.target.value); setLoginError(''); }} />
+              </Field>
+            )}
             <button type="submit" disabled={loading} className="btn btn-primary w-full !mt-6">
               {loading && <RefreshCcw size={16} className="animate-spin" />} {loading ? '注册中…' : '创建账号'}
             </button>
@@ -873,6 +912,34 @@ function Logo({ size = 'sm', className = '' }) {
   return (
     <div className={`${box} bg-gradient-to-br from-indigo-500 to-violet-600 flex items-center justify-center shadow-md shadow-indigo-500/30 ${className}`}>
       <Send className="text-white" size={size === 'lg' ? 26 : 16} />
+    </div>
+  );
+}
+
+function ServerPicker({ apiBase, info, editing, input, onInput, onEdit, onCancel, onSave }) {
+  if (editing) {
+    return (
+      <form className="mb-6" onSubmit={e => { e.preventDefault(); onSave(); }}>
+        <Field label="服务器地址" hint="填写你部署的 Meow Hub 后端地址">
+          <div className="flex gap-2">
+            <input type="url" inputMode="url" placeholder="https://meow.example.com" className="input flex-1" value={input} onChange={e => onInput(e.target.value)} />
+            <button type="submit" className="btn btn-primary shrink-0">连接</button>
+          </div>
+        </Field>
+        {onCancel && <button type="button" onClick={onCancel} className="text-xs text-slate-400 hover:text-slate-600 mt-2">取消</button>}
+      </form>
+    );
+  }
+  const status = {
+    checking: ['bg-slate-300', '正在连接…'],
+    ok: ['bg-emerald-500', '已连接'],
+    error: ['bg-red-500', '无法连接，或不是 Meow Hub 服务器'],
+  }[info.status];
+  return (
+    <div className="mb-6 flex items-center gap-2 rounded-xl border border-slate-200 px-3 py-2 text-xs">
+      <span className={`w-2 h-2 rounded-full shrink-0 ${status[0]}`} title={status[1]} />
+      <span className="truncate text-slate-600 flex-1" title={status[1]}>{apiBase.replace(/^https?:\/\//, '')}</span>
+      <button type="button" onClick={onEdit} className="text-indigo-600 hover:text-indigo-500 font-medium shrink-0">更换</button>
     </div>
   );
 }

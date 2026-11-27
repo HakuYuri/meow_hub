@@ -1,3 +1,6 @@
 venv/
 bark_multiuser.db
 __pycache__/
+.env
+.DS_Store
+static/config.json

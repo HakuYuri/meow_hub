@@ -22,6 +22,18 @@ from sqlalchemy.orm import sessionmaker, Session, relationship, declarative_base
 
 # --- 配置部分 ---
 DB_URL = "sqlite:///./bark_multiuser.db"
+SERVER_VERSION = "1.1.0"
+
+# 注册模式（环境变量，可写在与 main.py 同目录的 .env 中，由 run.sh 加载）：
+#   MEOW_REGISTRATION=open    开放注册（默认）
+#   MEOW_REGISTRATION=invite  需填写邀请码 MEOW_INVITE_CODE
+#   MEOW_REGISTRATION=closed  关闭注册，只能用 `python manage.py create-user` 建号
+REGISTRATION_MODE = os.environ.get("MEOW_REGISTRATION", "open").strip().lower()
+INVITE_CODE = os.environ.get("MEOW_INVITE_CODE", "").strip()
+if REGISTRATION_MODE not in ("open", "invite", "closed"):
+    raise SystemExit(f"MEOW_REGISTRATION 只能是 open / invite / closed，当前为 {REGISTRATION_MODE!r}")
+if REGISTRATION_MODE == "invite" and not INVITE_CODE:
+    raise SystemExit("MEOW_REGISTRATION=invite 时必须设置 MEOW_INVITE_CODE")
 
 # --- 数据库模型 ---
 Base = declarative_base()
@@ -264,6 +276,7 @@ class ChangeUsernameRequest(AuthBase):
 class RegisterRequest(BaseModel):
     username: str
     password: str
+    invite_code: Optional[str] = None
 
 class LoginRequest(BaseModel):
     username: str
@@ -409,19 +422,34 @@ async def process_incoming_push(db: Session, token: str, data: dict):
 
 @app.post("/register")
 async def register_user(req: RegisterRequest, db: Session = Depends(get_db)):
-    username = normalize_username(req.username)
+    if REGISTRATION_MODE == "closed":
+        raise HTTPException(status_code=403, detail="该服务器未开放注册")
+    if REGISTRATION_MODE == "invite":
+        given = (req.invite_code or "").strip()
+        if not given or not hmac.compare_digest(given.encode(), INVITE_CODE.encode()):
+            raise HTTPException(status_code=403, detail="邀请码不正确")
+    user = create_user(db, req.username, req.password)
+    return {"username": user.username, "token": user.token}
+
+def create_user(db: Session, username: str, password: str) -> "User":
+    username = normalize_username(username)
     validate_username(username)
-    validate_new_password(req.password)
+    validate_new_password(password)
     if db.query(User).filter(User.username == username).first():
         raise HTTPException(status_code=409, detail="用户名已被占用")
-    user = User(token=secrets.token_hex(16), username=username, password=hash_password(req.password))
+    user = User(token=secrets.token_hex(16), username=username, password=hash_password(password))
     db.add(user)
     try:
         db.commit()
     except IntegrityError:
         db.rollback()
         raise HTTPException(status_code=409, detail="用户名已被占用")
-    return {"username": user.username, "token": user.token}
+    return user
+
+@app.get("/server/info")
+async def server_info():
+    # 客户端填写服务器地址时用来确认是 Meow Hub，并决定是否显示注册 / 邀请码
+    return {"name": "meow-hub", "version": SERVER_VERSION, "registration": REGISTRATION_MODE}
 
 @app.post("/login")
 async def login(req: LoginRequest, db: Session = Depends(get_db)):
