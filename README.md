@@ -11,18 +11,22 @@ Meow Hub 是一个自托管的多用户 [Bark](https://github.com/Finb/Bark) 推
 - **验证码识别**：网页端自动识别简体、繁体中文和英文验证码短信，显示验证码并一键复制（纯前端计算）。
 - **账号**：用户名 + 密码注册登录，可修改用户名和密码；忘记密码时，验证码会推送到已绑定的设备。
 - **数据备份**：导出 / 导入设备配置和消息记录（JSON）。
+- **安卓客户端**：通过长连接实时接收推送，通知上可直接复制验证码；液态玻璃风格界面（基于 [Kyant0/AndroidLiquidGlass](https://github.com/Kyant0/AndroidLiquidGlass)）。
+- **注册控制**：开放注册、邀请码注册或关闭注册，可按服务器分别配置。
 
 ## 项目结构
 
 ```
 main.py            后端（FastAPI + SQLAlchemy + SQLite）
-run.sh             启动脚本（uvicorn，默认端口 19988）
+manage.py          命令行管理（创建用户、重置密码）
+run.sh             启动脚本（uvicorn，默认端口 19988），会加载同目录的 .env
 requirements.txt   后端依赖
-bark_front/        前端源码（React + Vite + Tailwind CSS）
-static/            前端构建产物，由 Web 服务器直接提供
+bark_front/        网页前端源码（React + Vite + Tailwind CSS）
+static/            网页前端构建产物，由 Web 服务器直接提供
+android/           安卓客户端（Kotlin + Jetpack Compose）
 ```
 
-前端与后端分开部署：后端提供 API 与 Bark 推送入口，`static/` 由 Nginx 等 Web 服务器作为静态站点提供。前端请求的 API 地址写在 `bark_front/src/App.jsx` 的 `API_BASE` 中，自行部署时需要改成你自己的后端域名。
+网页前端与后端分开部署：后端提供 API 与 Bark 推送入口，`static/` 由 Nginx 等 Web 服务器作为静态站点提供。源码里不包含任何服务器地址，网页端和安卓端都需要配置或填写你自己的后端地址（见下文）。
 
 ## 部署
 
@@ -39,6 +43,27 @@ venv/bin/pip install -r requirements.txt
 ```
 
 首次启动会在当前目录创建 SQLite 数据库 `bark_multiuser.db`。
+
+#### 注册模式
+
+在 `main.py` 同目录创建 `.env`（不纳入版本库），`run.sh` 启动时会自动加载：
+
+```bash
+# open（默认）：任何人都可以注册
+# invite：注册时需要填写邀请码
+# closed：关闭注册，只能用 manage.py 在服务器上建号
+MEOW_REGISTRATION=invite
+MEOW_INVITE_CODE=换成你自己的邀请码
+```
+
+修改后重启服务生效。已有账号的登录和推送不受影响。客户端通过 `GET /server/info` 得知当前注册模式。
+
+在服务器上管理账号：
+
+```bash
+venv/bin/python manage.py create-user <用户名>      # 交互输入密码
+venv/bin/python manage.py reset-password <用户名>
+```
 
 使用 systemd 常驻运行的示例：
 
@@ -71,7 +96,33 @@ npm run build    # 构建到 bark_front/dist
 
 构建后把 `dist/` 里的内容复制到仓库根目录的 `static/`。
 
+网页端运行时从 `static/config.json` 读取后端地址（该文件不纳入版本库，可参考 `bark_front/public/config.example.json`）：
+
+```json
+{ "apiBase": "https://meow-api.example.com" }
+```
+
+没有这个文件时，登录页会让用户自己填写服务器地址。本地开发也可以用环境变量 `VITE_API_BASE` 指定。
+
 > 如果 Web 服务器（例如 Docker 容器）是以目录挂载的方式提供 `static/`，更新时只替换目录里的文件，**不要删除重建 `static/` 目录本身**，否则容器仍挂着已删除的旧目录，页面会变成 403。
+
+### 安卓客户端
+
+需要 JDK 21 和 Android SDK（compileSdk 37）。
+
+```bash
+cd android
+./gradlew :app:assembleDebug     # 产物在 app/build/outputs/apk/debug/
+./gradlew :app:testDebugUnitTest # 验证码识别的单元测试
+```
+
+首次打开时需要填写服务器地址。如果想让自己编译的包默认连到你的服务器，在 `android/local.properties`（不纳入版本库）里加一行：
+
+```properties
+meow.defaultServer=https://meow-api.example.com
+```
+
+App 用前台服务保持与后端的长连接来接收推送（`POST /stream`，Server-Sent Events），通知栏会常驻一个低优先级图标。国产系统需要允许 Meow 后台运行和自启动。液态玻璃效果需要 Android 13 及以上，更早的系统会自动退化为普通半透明样式。
 
 ### 升级与数据迁移
 
@@ -94,7 +145,7 @@ npm run build    # 构建到 bark_front/dist
 
 | 路径 | 说明 |
 |---|---|
-| `/register` | 注册：`username`、`password` |
+| `/register` | 注册：`username`、`password`，邀请码模式下另需 `invite_code` |
 | `/login` | 登录：`username`、`password`，返回 `token` |
 | `/account/username` | 修改用户名：`new_username` |
 | `/password/change` | 修改密码：`new_password` |
@@ -111,6 +162,9 @@ npm run build    # 构建到 bark_front/dist
 | `/messages/purge` | 永久删除回收站消息：同上 |
 | `/data/export` | 导出设备与消息 |
 | `/data/import` | 导入：`mode`（`append` / `overwrite`）、`data` |
+| `/stream` | 实时推送长连接（SSE），可选 `since_id` 补发离线期间的消息 |
+
+另有 `GET /server/info`，返回服务器标识、版本和注册模式，无需登录。
 
 ## 安全说明
 

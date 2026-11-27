@@ -16,6 +16,9 @@ class ApiException(val status: Int, message: String) : Exception(message) {
 }
 
 data class LoginResult(val token: String, val username: String)
+
+/** registration: open / invite / closed */
+data class ServerInfo(val version: String, val registration: String)
 data class MessageCount(val count: Int, val retentionDays: Int)
 
 /** Meow Hub 后端接口，全部为 POST + JSON。 */
@@ -35,6 +38,23 @@ class MeowApi(private val apiBase: String) {
 
         fun request(apiBase: String, path: String, body: JSONObject): Request =
             Request.Builder().url(apiBase + path).post(body.toString().toRequestBody(JSON)).build()
+    }
+
+    /** 确认地址确实是 Meow Hub，并取得注册模式。 */
+    suspend fun serverInfo(): ServerInfo = withContext(Dispatchers.IO) {
+        val request = Request.Builder().url("$apiBase/server/info").get().build()
+        val response = try {
+            client.newCall(request).execute()
+        } catch (e: Exception) {
+            throw ApiException(0, "无法连接到该服务器")
+        }
+        response.use {
+            val o = runCatching { JSONObject(it.body.string()) }.getOrNull()
+            if (!it.isSuccessful || o?.optString("name") != "meow-hub") {
+                throw ApiException(it.code, "该地址不是 Meow Hub 服务器，或服务器版本过旧")
+            }
+            ServerInfo(o.optString("version"), o.optString("registration", "open"))
+        }
     }
 
     private suspend fun post(path: String, body: JSONObject): String = withContext(Dispatchers.IO) {
@@ -66,8 +86,10 @@ class MeowApi(private val apiBase: String) {
         return LoginResult(o.getString("token"), o.getString("username"))
     }
 
-    suspend fun register(username: String, password: String): LoginResult {
-        val o = JSONObject(post("/register", JSONObject().put("username", username).put("password", password)))
+    suspend fun register(username: String, password: String, inviteCode: String?): LoginResult {
+        val body = JSONObject().put("username", username).put("password", password)
+        if (!inviteCode.isNullOrBlank()) body.put("invite_code", inviteCode.trim())
+        val o = JSONObject(post("/register", body))
         return LoginResult(o.getString("token"), o.getString("username"))
     }
 

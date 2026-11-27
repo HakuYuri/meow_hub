@@ -8,30 +8,23 @@ import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.PowerManager
 import android.provider.Settings
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.Logout
+import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.ContentCopy
-import androidx.compose.material3.Card
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
-import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -47,13 +40,23 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import top.geeks3.meow.BuildConfig
 import top.geeks3.meow.push.PushService
 import top.geeks3.meow.push.PushState
+import top.geeks3.meow.ui.glass.GlassCard
+import top.geeks3.meow.ui.glass.GlassField
+import top.geeks3.meow.ui.glass.GlassIconButton
+import top.geeks3.meow.ui.glass.LiquidToggle
+import top.geeks3.meow.ui.glass.LocalGlassColors
+import top.geeks3.meow.ui.glass.SecondaryButton
+import top.geeks3.meow.ui.glass.TextLink
+import top.geeks3.meow.ui.glass.inset
 
 private fun notificationsAllowed(context: Context) =
     ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED
@@ -63,6 +66,7 @@ private fun ignoringBatteryOptimizations(context: Context) =
 
 @Composable
 fun SettingsScreen(vm: AppViewModel, toast: (String) -> Unit, modifier: Modifier) {
+    val c = LocalGlassColors.current
     val context = LocalContext.current
     val session = vm.session ?: return
     val pushState by PushService.state.collectAsState()
@@ -75,76 +79,76 @@ fun SettingsScreen(vm: AppViewModel, toast: (String) -> Unit, modifier: Modifier
     }
     var dialog by remember { mutableStateOf<String?>(null) }
 
-    Column(modifier) {
-        TopAppBar(title = { Text("我的") })
+    GlassPage(title = "我的", subtitle = session.username, modifier = modifier) { padding ->
         Column(
-            Modifier.verticalScroll(rememberScrollState()).padding(16.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp),
+            Modifier.fillMaxSize().verticalScroll(rememberScrollState())
+                .padding(start = 16.dp, end = 16.dp, top = padding.calculateTopPadding(), bottom = padding.calculateBottomPadding()),
+            verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
-            Section("账号") {
-                Text("用户名", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                Text(session.username, fontFamily = FontFamily.Monospace, fontWeight = FontWeight.Bold)
-                Spacer(Modifier.padding(2.dp))
-                Text("推送 URL", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                CopyRow(session.pushUrl) { toast("已复制推送 URL") }
-                Text("填到 SMSForwarder、Bark 兼容工具里即可向本账号推送", style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant)
+            SectionTitle("推送地址")
+            GlassCard(Modifier.fillMaxWidth()) {
+                CopyRow(session.pushUrl) { toast("推送地址已复制") }
+                Text("填到 SMSForwarder 或其他兼容 Bark 的工具里，就能向这个账号推送。", fontSize = 13.sp, color = c.secondary,
+                    modifier = Modifier.padding(top = 8.dp))
             }
 
-            Section("推送接收") {
+            SectionTitle("推送接收")
+            GlassCard(Modifier.fillMaxWidth()) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Column(Modifier.weight(1f)) {
-                        Text("在本机接收推送通知")
+                        Text("在本机接收通知", fontSize = 16.sp)
                         Text(
                             if (vm.pushEnabled) pushState.label else "已关闭",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = when (pushState) {
-                                PushState.Connected -> Color(0xFF16A34A)
-                                PushState.AuthFailed -> MaterialTheme.colorScheme.error
-                                else -> MaterialTheme.colorScheme.onSurfaceVariant
+                            fontSize = 13.sp,
+                            color = when {
+                                !vm.pushEnabled -> c.secondary
+                                pushState == PushState.Connected -> c.success
+                                pushState == PushState.AuthFailed -> c.danger
+                                else -> c.secondary
                             },
                         )
                     }
-                    Switch(checked = vm.pushEnabled, onCheckedChange = vm::togglePush)
+                    LiquidToggle(vm.pushEnabled, vm::togglePush)
                 }
-                HorizontalDivider()
+                Divider()
                 StatusRow("通知权限", notifyOk, "去开启") {
-                    context.startActivity(Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS)
-                        .putExtra(Settings.EXTRA_APP_PACKAGE, context.packageName))
+                    context.startActivity(Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(Settings.EXTRA_APP_PACKAGE, context.packageName))
                 }
+                Divider()
                 StatusRow("不受电池优化限制", batteryOk, "去允许") { requestIgnoreBattery(context) }
-                Text(
-                    "vivo / iQOO 等系统还需在「设置 → 电池 → 后台耗电管理」中允许 Meow 后台高耗电，并允许自启动，否则锁屏后可能收不到推送。",
-                    style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-                TextButton(onClick = {
+                Divider()
+                ActionRow("应用详情设置") {
                     context.startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:${context.packageName}")))
-                }) { Text("打开应用详情设置") }
+                }
+                Text(
+                    "vivo、OPPO、小米等系统还需要允许 Meow 后台运行和自启动，否则锁屏久了可能收不到推送。",
+                    fontSize = 12.sp, color = c.secondary, modifier = Modifier.padding(top = 6.dp),
+                )
             }
 
-            Section("账号安全") {
-                TextButton(onClick = { dialog = "username" }) { Text("修改用户名") }
-                TextButton(onClick = { dialog = "password" }) { Text("修改密码") }
+            SectionTitle("账号")
+            GlassCard(Modifier.fillMaxWidth(), padding = 6.dp) {
+                ActionRow("修改用户名", Modifier.padding(horizontal = 10.dp)) { dialog = "username" }
+                Divider(Modifier.padding(horizontal = 10.dp))
+                ActionRow("修改密码", Modifier.padding(horizontal = 10.dp)) { dialog = "password" }
             }
 
-            Section("服务器") {
-                Text(session.apiBase, fontFamily = FontFamily.Monospace, style = MaterialTheme.typography.bodySmall)
+            SectionTitle("服务器")
+            GlassCard(Modifier.fillMaxWidth()) {
+                Text(session.apiBase, fontFamily = FontFamily.Monospace, fontSize = 13.sp)
+                Text("更换服务器需要先退出登录", fontSize = 12.sp, color = c.secondary, modifier = Modifier.padding(top = 4.dp))
             }
 
-            OutlinedButton(onClick = { dialog = "logout" }, modifier = Modifier.fillMaxWidth()) {
-                Icon(Icons.AutoMirrored.Filled.Logout, null, tint = MaterialTheme.colorScheme.error)
-                Spacer(Modifier.width(8.dp))
-                Text("退出登录", color = MaterialTheme.colorScheme.error)
-            }
-            Text("Meow for Android 1.0.0", style = MaterialTheme.typography.labelSmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.align(Alignment.CenterHorizontally))
+            SecondaryButton("退出登录", { dialog = "logout" }, Modifier.padding(top = 8.dp), color = c.danger)
+            Text("Meow for Android ${BuildConfig.VERSION_NAME}", fontSize = 12.sp, color = c.secondary,
+                modifier = Modifier.align(Alignment.CenterHorizontally).padding(top = 4.dp))
         }
     }
 
     when (dialog) {
         "username" -> ChangeUsernameDialog(vm, toast) { dialog = null }
         "password" -> ChangePasswordDialog(vm, toast) { dialog = null }
-        "logout" -> ConfirmDialog("退出登录", "退出后本机将不再接收推送。", "退出", onConfirm = { vm.logout() }, onDismiss = { dialog = null })
+        "logout" -> ConfirmDialog("退出登录", "退出后这台手机将不再接收推送。", "退出", onConfirm = { vm.logout() }, onDismiss = { dialog = null })
     }
 }
 
@@ -156,39 +160,51 @@ private fun requestIgnoreBattery(context: Context) {
 }
 
 @Composable
-private fun Section(title: String, content: @Composable () -> Unit) {
-    Card(shape = RoundedCornerShape(20.dp), modifier = Modifier.fillMaxWidth()) {
-        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-            Text(title, fontWeight = FontWeight.Bold, style = MaterialTheme.typography.titleSmall)
-            content()
-        }
-    }
+private fun Divider(modifier: Modifier = Modifier) {
+    HorizontalDivider(modifier.padding(vertical = 6.dp), thickness = 0.5.dp, color = LocalGlassColors.current.outline)
 }
 
 @Composable
 private fun StatusRow(label: String, ok: Boolean, action: String, onClick: () -> Unit) {
-    Row(verticalAlignment = Alignment.CenterVertically) {
-        Text(label, modifier = Modifier.weight(1f))
-        if (ok) Text("已开启", color = Color(0xFF16A34A), style = MaterialTheme.typography.bodySmall)
-        else TextButton(onClick = onClick) { Text(action) }
+    val c = LocalGlassColors.current
+    Row(Modifier.fillMaxWidth().padding(vertical = 2.dp), verticalAlignment = Alignment.CenterVertically) {
+        Text(label, fontSize = 16.sp, modifier = Modifier.weight(1f))
+        if (ok) Text("已开启", color = c.success, fontSize = 14.sp, modifier = Modifier.padding(vertical = 8.dp))
+        else TextLink(action, onClick)
     }
 }
 
 @Composable
-private fun CopyRow(text: String, onCopied: () -> Unit) {
+private fun ActionRow(label: String, modifier: Modifier = Modifier, onClick: () -> Unit) {
+    val c = LocalGlassColors.current
+    Row(
+        modifier.fillMaxWidth().clickable(interactionSource = null, indication = null, onClick = onClick).padding(vertical = 12.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(label, fontSize = 16.sp, modifier = Modifier.weight(1f))
+        Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, null, tint = c.secondary)
+    }
+}
+
+@Composable
+private fun ColumnScope.CopyRow(text: String, onCopied: () -> Unit) {
+    val c = LocalGlassColors.current
     val context = LocalContext.current
     var copied by remember { mutableStateOf(false) }
     LaunchedEffect(copied) { if (copied) { delay(2000); copied = false } }
-    Row(verticalAlignment = Alignment.CenterVertically) {
-        Text(text, fontFamily = FontFamily.Monospace, style = MaterialTheme.typography.bodySmall, modifier = Modifier.weight(1f))
-        IconButton(onClick = {
-            val cm = context.getSystemService(android.content.ClipboardManager::class.java)
-            cm.setPrimaryClip(android.content.ClipData.newPlainText("推送 URL", text))
-            copied = true
-            onCopied()
-        }) {
-            if (copied) Icon(Icons.Filled.Check, "已复制", tint = Color(0xFF16A34A)) else Icon(Icons.Filled.ContentCopy, "复制")
-        }
+    Row(Modifier.fillMaxWidth().inset(c.inset).padding(start = 12.dp, end = 4.dp, top = 4.dp, bottom = 4.dp),
+        verticalAlignment = Alignment.CenterVertically) {
+        Text(text, fontFamily = FontFamily.Monospace, fontSize = 13.sp, modifier = Modifier.weight(1f))
+        GlassIconButton(
+            if (copied) Icons.Filled.Check else Icons.Filled.ContentCopy, if (copied) "已复制" else "复制",
+            {
+                val cm = context.getSystemService(android.content.ClipboardManager::class.java)
+                cm.setPrimaryClip(android.content.ClipData.newPlainText("推送地址", text))
+                copied = true
+                onCopied()
+            },
+            size = 40.dp, iconTint = if (copied) c.success else Color.Unspecified,
+        )
     }
 }
 
@@ -204,7 +220,7 @@ private fun ChangeUsernameDialog(vm: AppViewModel, toast: (String) -> Unit, onDi
         onConfirm = {
             error = when {
                 !USERNAME_RULE.matches(name.trim()) -> USERNAME_HINT
-                password.isEmpty() -> "请填写当前密码"
+                password.isEmpty() -> "请输入当前密码"
                 else -> null
             }
             if (error == null) scope.launch {
@@ -222,9 +238,9 @@ private fun ChangeUsernameDialog(vm: AppViewModel, toast: (String) -> Unit, onDi
         },
         onDismiss = onDismiss,
     ) {
-        Field(name, { name = it; error = null }, "新用户名")
-        Field(password, { password = it; error = null }, "当前密码", password = true)
-        Text("推送 URL 不受影响", style = MaterialTheme.typography.bodySmall)
+        GlassField(name, { name = it; error = null }, "3–32 位字母、数字或 _ . -", label = "新用户名")
+        GlassField(password, { password = it; error = null }, "当前密码", label = "当前密码", password = true)
+        Text("推送地址不会改变", fontSize = 12.sp, color = LocalGlassColors.current.secondary)
     }
 }
 
@@ -239,7 +255,7 @@ private fun ChangePasswordDialog(vm: AppViewModel, toast: (String) -> Unit, onDi
     FormDialog(
         title = "修改密码", confirmLabel = "保存", busy = busy, error = error,
         onConfirm = {
-            error = if (current.isEmpty()) "请填写当前密码" else checkNewPassword(newPassword, confirm)
+            error = if (current.isEmpty()) "请输入当前密码" else checkNewPassword(newPassword, confirm)
             if (error == null) scope.launch {
                 busy = true
                 try {
@@ -255,8 +271,8 @@ private fun ChangePasswordDialog(vm: AppViewModel, toast: (String) -> Unit, onDi
         },
         onDismiss = onDismiss,
     ) {
-        Field(current, { current = it; error = null }, "当前密码", password = true)
-        Field(newPassword, { newPassword = it; error = null }, "新密码（8-128 位）", password = true)
-        Field(confirm, { confirm = it; error = null }, "确认新密码", password = true)
+        GlassField(current, { current = it; error = null }, "当前密码", label = "当前密码", password = true)
+        GlassField(newPassword, { newPassword = it; error = null }, "至少 8 位", label = "新密码", password = true)
+        GlassField(confirm, { confirm = it; error = null }, "再输入一次", label = "确认新密码", password = true)
     }
 }

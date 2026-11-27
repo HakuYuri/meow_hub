@@ -10,6 +10,8 @@ import top.geeks3.meow.data.ApiException
 import top.geeks3.meow.data.Device
 import top.geeks3.meow.data.LoginResult
 import top.geeks3.meow.data.MeowApi
+import top.geeks3.meow.data.ServerInfo
+import top.geeks3.meow.data.normalizeBase
 import top.geeks3.meow.data.Session
 import top.geeks3.meow.push.PushService
 
@@ -38,16 +40,42 @@ class AppViewModel(private val app: Application) : AndroidViewModel(app) {
     var authExpired by mutableStateOf(false)
         private set
 
-    fun setServer(value: String) {
-        store.apiBase = value
-        apiBase = store.apiBase
+    /** 当前服务器的信息；null 表示尚未确认（未填写或连接失败）。 */
+    var serverInfo by mutableStateOf<ServerInfo?>(null)
+        private set
+    var serverError by mutableStateOf<String?>(null)
+        private set
+    var checkingServer by mutableStateOf(false)
+        private set
+
+    /** 检查服务器地址是否为 Meow Hub，成功后保存。 */
+    suspend fun connectServer(value: String = apiBase): Boolean {
+        val base = normalizeBase(value)
+        if (!base.startsWith("https://") && !base.startsWith("http://")) {
+            serverError = "地址需以 https:// 或 http:// 开头"
+            return false
+        }
+        checkingServer = true
+        serverError = null
+        return try {
+            serverInfo = MeowApi(base).serverInfo()
+            store.apiBase = base
+            apiBase = base
+            true
+        } catch (e: Exception) {
+            serverInfo = null
+            serverError = e.message
+            false
+        } finally {
+            checkingServer = false
+        }
     }
 
     suspend fun login(username: String, password: String) =
         onLoggedIn(MeowApi(apiBase).login(username.trim(), password), password)
 
-    suspend fun register(username: String, password: String) =
-        onLoggedIn(MeowApi(apiBase).register(username.trim(), password), password)
+    suspend fun register(username: String, password: String, inviteCode: String?) =
+        onLoggedIn(MeowApi(apiBase).register(username.trim(), password, inviteCode), password)
 
     suspend fun requestReset(username: String) = MeowApi(apiBase).requestReset(username.trim())
 

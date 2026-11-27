@@ -1,7 +1,16 @@
+import java.util.Properties
+
 plugins {
     id("com.android.application")
     id("org.jetbrains.kotlin.plugin.compose")
 }
+
+// 默认服务器地址只从本地的 local.properties 读取（不纳入版本库），开源代码里不写死任何服务器：
+//   meow.defaultServer=https://your-meow-api.example.com
+val localProps = Properties().apply {
+    rootProject.file("local.properties").takeIf { it.exists() }?.inputStream()?.use { load(it) }
+}
+val defaultServer = localProps.getProperty("meow.defaultServer", "").trim().trimEnd('/')
 
 android {
     namespace = "top.geeks3.meow"
@@ -12,8 +21,9 @@ android {
         applicationId = "top.geeks3.meow"
         minSdk = 26
         targetSdk = 36
-        versionCode = 1
-        versionName = "1.0.0"
+        versionCode = 2
+        versionName = "1.1.0"
+        buildConfigField("String", "DEFAULT_API_BASE", "\"$defaultServer\"")
     }
 
     buildTypes {
@@ -29,6 +39,7 @@ android {
 
     buildFeatures {
         compose = true
+        buildConfig = true
     }
 }
 
@@ -49,6 +60,9 @@ dependencies {
     implementation("androidx.compose.material3:material3:1.5.0-alpha29")
     implementation("androidx.compose.material:material-icons-extended")
     implementation("com.squareup.okhttp3:okhttp:5.5.0")
+    // 液态玻璃效果：https://github.com/Kyant0/AndroidLiquidGlass
+    implementation("io.github.kyant0:backdrop:2.0.1")
+    implementation("io.github.kyant0:shapes:1.2.1")
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.11.0")
 
     testImplementation("junit:junit:4.13.2")
