@@ -16,6 +16,8 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.pager.HorizontalPager
+import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -34,7 +36,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -46,6 +48,7 @@ import androidx.core.content.ContextCompat
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.kyant.shapes.Capsule
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import top.geeks3.meow.push.PushService
 import top.geeks3.meow.ui.AppViewModel
 import top.geeks3.meow.ui.AuthScreen
@@ -85,7 +88,20 @@ private enum class Tab(val label: String, val icon: ImageVector) {
 private fun MainScreen(vm: AppViewModel) {
     val context = LocalContext.current
     val session = vm.session ?: return
-    var tab by rememberSaveable { mutableIntStateOf(0) }
+    val pager = rememberPagerState { Tab.entries.size }
+    val scope = rememberCoroutineScope()
+    // 点按标签触发的翻页期间为 true：此时指示器自己做弹性动画，不跟随页面位置
+    var tabDriven by remember { mutableStateOf(false) }
+    fun goTo(index: Int) {
+        scope.launch {
+            tabDriven = true
+            try {
+                pager.animateScrollToPage(index)
+            } finally {
+                tabDriven = false
+            }
+        }
+    }
     var toastText by remember { mutableStateOf<String?>(null) }
     var toastSeq by remember { mutableIntStateOf(0) }
     val toast: (String) -> Unit = { toastText = it; toastSeq++ }
@@ -109,10 +125,13 @@ private fun MainScreen(vm: AppViewModel) {
         runCatching { vm.refreshDevices() }
     }
     // 不在消息页时，返回键先回到消息页
-    BackHandler(enabled = tab != 0) { tab = 0 }
+    BackHandler(enabled = pager.targetPage != 0) { goTo(0) }
     // 切换标签时刷新，确保删除 / 恢复后两个列表一致
-    LaunchedEffect(tab) {
-        when (Tab.entries[tab]) {
+    LaunchedEffect(pager.settledPage) {
+        // 离开某页时退出该页的多选，避免看不见的页面拦截返回键
+        if (Tab.entries[pager.settledPage] != Tab.Messages) inbox.stopSelecting()
+        if (Tab.entries[pager.settledPage] != Tab.Trash) trash.stopSelecting()
+        when (Tab.entries[pager.settledPage]) {
             Tab.Messages -> inbox.load()
             Tab.Trash -> trash.load()
             else -> {}
@@ -123,14 +142,16 @@ private fun MainScreen(vm: AppViewModel) {
         chrome = {
             val c = LocalGlassColors.current
             LiquidBottomTabs(
-                selectedTabIndex = { tab },
-                onTabSelected = { tab = it },
+                selectedTabIndex = { pager.targetPage },
+                onTabSelected = ::goTo,
+                // 手指滑动页面（含松手后的惯性）期间，指示器实时跟随页面位置
+                followPosition = { if (pager.isScrollInProgress && !tabDriven) pager.currentPage + pager.currentPageOffsetFraction else null },
                 tabsCount = Tab.entries.size,
                 modifier = Modifier.align(Alignment.BottomCenter).navigationBarsPadding()
                     .padding(start = 20.dp, end = 20.dp, bottom = 12.dp).widthIn(max = 480.dp),
             ) {
                 Tab.entries.forEachIndexed { index, t ->
-                    LiquidBottomTab({ tab = index }) {
+                    LiquidBottomTab({ goTo(index) }) {
                         Icon(t.icon, t.label, Modifier.size(24.dp), tint = c.text)
                         Text(t.label, fontSize = 11.sp, color = c.text)
                     }
@@ -150,12 +171,20 @@ private fun MainScreen(vm: AppViewModel) {
             }
         },
     ) {
-        val modifier = Modifier.fillMaxSize()
-        when (Tab.entries[tab]) {
-            Tab.Messages -> MessagesScreen(inbox, toast, modifier)
-            Tab.Trash -> MessagesScreen(trash, toast, modifier)
-            Tab.Devices -> DevicesScreen(vm, toast, modifier)
-            Tab.Me -> SettingsScreen(vm, toast, modifier)
+        // 四个页面横向连成一排，可左右滑动切换；beyondViewportPageCount 让全部页面常驻，切换时不重建、不闪白
+        HorizontalPager(
+            state = pager,
+            beyondViewportPageCount = Tab.entries.size - 1,
+            key = { Tab.entries[it].name },
+            modifier = Modifier.fillMaxSize(),
+        ) { page ->
+            val modifier = Modifier.fillMaxSize()
+            when (Tab.entries[page]) {
+                Tab.Messages -> MessagesScreen(inbox, toast, modifier)
+                Tab.Trash -> MessagesScreen(trash, toast, modifier)
+                Tab.Devices -> DevicesScreen(vm, toast, modifier)
+                Tab.Me -> SettingsScreen(vm, toast, modifier)
+            }
         }
     }
 }

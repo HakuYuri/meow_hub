@@ -167,7 +167,11 @@ class DampedDragAnimation(
                 onDragStopped()
                 release()
             },
-        ) { _, dragAmount -> onDrag(size, dragAmount) }
+        ) { change, dragAmount ->
+            // 消费拖动事件，避免外层的横向翻页抢走手势（如在分页里拖动开关）
+            if (dragAmount != Offset.Zero) change.consume()
+            onDrag(size, dragAmount)
+        }
     }
 
     fun press() {
@@ -192,6 +196,12 @@ class DampedDragAnimation(
             launch { scaleXAnimation.animateTo(initialScale, scaleXAnimationSpec) }
             launch { scaleYAnimation.animateTo(initialScale, scaleYAnimationSpec) }
         }
+    }
+
+    /** 直接跳到某个值（无动画），用于让指示器跟随外部的滚动位置。 */
+    fun snapToValue(value: Float) {
+        val target = value.coerceIn(valueRange)
+        animationScope.launch { valueAnimation.snapTo(target) }
     }
 
     fun updateValue(value: Float) {

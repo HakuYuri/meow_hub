@@ -31,7 +31,6 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
-import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -87,6 +86,8 @@ fun LiquidBottomTabs(
     onTabSelected: (index: Int) -> Unit,
     tabsCount: Int,
     modifier: Modifier = Modifier,
+    /** 外部的连续位置（如分页器的 页码 + 偏移比例）；非 null 时指示器实时跟随，用于左右滑动页面时同步 */
+    followPosition: () -> Float? = { null },
     backdrop: Backdrop = LocalRootBackdrop.current,
     content: @Composable RowScope.() -> Unit,
 ) {
@@ -105,7 +106,6 @@ fun LiquidBottomTabs(
             }
         }
         val scope = rememberCoroutineScope()
-        var currentIndex by remember { mutableIntStateOf(selectedTabIndex()) }
         val drag = remember(scope) {
             DampedDragAnimation(
                 animationScope = scope,
@@ -117,8 +117,8 @@ fun LiquidBottomTabs(
                 onDragStarted = {},
                 onDragStopped = {
                     val target = targetValue.fastRoundToInt().fastCoerceIn(0, tabsCount - 1)
-                    currentIndex = target
                     animateToValue(target.toFloat())
+                    if (target != selectedTabIndex()) onTabSelected(target)
                     scope.launch { offsetAnimation.animateTo(0f, spring(1f, 300f, 0.5f)) }
                 },
                 onDrag = { _, dragAmount ->
@@ -127,14 +127,15 @@ fun LiquidBottomTabs(
                 },
             )
         }
-        LaunchedEffect(Unit) {
-            snapshotFlow { selectedTabIndex() }.collectLatest { currentIndex = it }
+        // 选中项从外部改变（点按标签、程序切换）时，指示器以弹性动画过去；
+        // 正在跟随滑动时位置由 followPosition 决定，不再额外动画
+        LaunchedEffect(drag) {
+            snapshotFlow { selectedTabIndex() }.drop(1).collectLatest { index ->
+                if (followPosition() == null && abs(drag.targetValue - index) > 0.01f) drag.animateToValue(index.toFloat())
+            }
         }
         LaunchedEffect(drag) {
-            snapshotFlow { currentIndex }.drop(1).collectLatest { index ->
-                drag.animateToValue(index.toFloat())
-                onTabSelected(index)
-            }
+            snapshotFlow { followPosition() }.collect { position -> if (position != null) drag.snapToValue(position) }
         }
         val highlight = remember(scope) {
             InteractiveHighlight(scope) { size, _ ->

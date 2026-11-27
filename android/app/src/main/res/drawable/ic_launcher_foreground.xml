@@ -1,15 +1,63 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 图标前景：居中的毛玻璃圆角方块（半透明填充 + 顶部高光 + 亮边），里面是白色纸飞机 -->
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:aapt="http://schemas.android.com/aapt"
     android:width="108dp"
     android:height="108dp"
     android:viewportWidth="108"
     android:viewportHeight="108">
+    <!-- 玻璃块投影 -->
+    <path
+        android:fillColor="#26000033"
+        android:pathData="M45,30h18a18,18 0,0 1,18 18v16a18,18 0,0 1,-18 18h-18a18,18 0,0 1,-18 -18v-16a18,18 0,0 1,18 -18z" />
+    <!-- 玻璃块本体 -->
+    <path android:pathData="M45,27h18a18,18 0,0 1,18 18v18a18,18 0,0 1,-18 18h-18a18,18 0,0 1,-18 -18v-18a18,18 0,0 1,18 -18z">
+        <aapt:attr name="android:fillColor">
+            <gradient
+                android:type="linear"
+                android:startX="27" android:startY="27"
+                android:endX="81" android:endY="81"
+                android:startColor="#73FFFFFF"
+                android:centerColor="#33FFFFFF"
+                android:endColor="#4DFFFFFF" />
+        </aapt:attr>
+    </path>
+    <!-- 亮边 -->
+    <path
+        android:strokeWidth="1.2"
+        android:pathData="M45,27.6h18a17.4,17.4 0,0 1,17.4 17.4v18a17.4,17.4 0,0 1,-17.4 17.4h-18a17.4,17.4 0,0 1,-17.4 -17.4v-18a17.4,17.4 0,0 1,17.4 -17.4z">
+        <aapt:attr name="android:strokeColor">
+            <gradient
+                android:type="linear"
+                android:startX="27" android:startY="27"
+                android:endX="81" android:endY="81"
+                android:startColor="#E6FFFFFF"
+                android:centerColor="#33FFFFFF"
+                android:endColor="#99FFFFFF" />
+        </aapt:attr>
+    </path>
+    <!-- 左上角高光 -->
+    <path android:pathData="M46,30h14a2,2 0,0 1,0 4h-14a12,12 0,0 0,-12 12v4a2,2 0,0 1,-4 0v-4a16,16 0,0 1,16 -16z">
+        <aapt:attr name="android:fillColor">
+            <gradient
+                android:type="linear"
+                android:startX="30" android:startY="30"
+                android:endX="50" android:endY="50"
+                android:startColor="#B3FFFFFF"
+                android:endColor="#00FFFFFF" />
+        </aapt:attr>
+    </path>
+    <!-- 纸飞机及其投影 -->
     <group
-        android:scaleX="2"
-        android:scaleY="2"
-        android:translateX="31"
-        android:translateY="30">
+        android:scaleX="1.25"
+        android:scaleY="1.25"
+        android:translateX="39.5"
+        android:translateY="40.5">
         <path
-            android:fillColor="#FFFFFF"
+            android:fillColor="#33001A66"
+            android:pathData="M2.01,22L23,13 2.01,4 2,11l15,2 -15,2z" />
+        <path
+            android:fillColor="#FFFFFFFF"
             android:pathData="M2.01,21L23,12 2.01,3 2,10l15,2 -15,2z" />
     </group>
 </vector>
