@@ -1,8 +1,9 @@
-import React, { useState, useEffect, useCallback, useRef } from 'react';
+import React, { useState, useEffect, useLayoutEffect, useCallback, useRef } from 'react';
 import {
   Search,
   RefreshCcw,
   ChevronDown,
+  ChevronUp,
   Info,
   Trash2,
   RotateCcw,
@@ -56,8 +57,53 @@ function CodeBadge({ code }) {
   );
 }
 
+// 正文超过 lines 行时折叠，可展开；lines 为 0 表示不折叠
+function MessageBody({ text, lines }) {
+  const ref = useRef(null);
+  const [expanded, setExpanded] = useState(false);
+  const [overflows, setOverflows] = useState(false);
+  const clamped = lines > 0 && !expanded;
+
+  useLayoutEffect(() => {
+    const el = ref.current;
+    if (!el) return;
+    const check = () => {
+      if (lines <= 0) setOverflows(false);
+      else if (!expanded) setOverflows(el.scrollHeight > el.clientHeight + 1);
+    };
+    check();
+    const ro = new ResizeObserver(check);
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, [text, lines, expanded]);
+
+  const toggle = (e) => {
+    e.stopPropagation(); // 多选模式下不触发选中
+    setExpanded(v => !v);
+  };
+
+  return (
+    <>
+      <p
+        ref={ref}
+        className="text-sm text-slate-600 leading-relaxed mt-1.5 whitespace-pre-wrap break-words"
+        style={clamped ? { display: '-webkit-box', WebkitBoxOrient: 'vertical', WebkitLineClamp: lines, overflow: 'hidden' } : undefined}
+      >
+        {text}
+      </p>
+      {overflows && (
+        <div>
+          <button onClick={toggle} className="mt-1 inline-flex items-center gap-0.5 text-xs font-medium text-indigo-600 hover:text-indigo-500">
+            {expanded ? <>收起 <ChevronUp size={14} /></> : <>展开全文 <ChevronDown size={14} /></>}
+          </button>
+        </div>
+      )}
+    </>
+  );
+}
+
 // 消息流（mode="inbox"）与回收站（mode="trash"）共用的列表：服务端搜索、多选、批量操作
-export default function MessagesPanel({ apiBase, user, mode, refreshKey, onAuthFail }) {
+export default function MessagesPanel({ apiBase, user, mode, refreshKey, onAuthFail, collapseLines = 0 }) {
   const isTrash = mode === 'trash';
   const [messages, setMessages] = useState([]);
   const [limit, setLimit] = useState(PAGE_SIZE);
@@ -360,7 +406,7 @@ export default function MessagesPanel({ apiBase, user, mode, refreshKey, onAuthF
                         </div>
                       )}
                     </div>
-                    {msg.body && <p className="text-sm text-slate-600 leading-relaxed mt-1.5 whitespace-pre-wrap break-words">{msg.body}</p>}
+                    {msg.body && <MessageBody text={msg.body} lines={collapseLines} />}
                     {code && <CodeBadge code={code} />}
                     {isTrash && msg.deleted_at && (
                       <p className="text-xs text-slate-400 mt-2.5 pt-2.5 border-t border-slate-100">

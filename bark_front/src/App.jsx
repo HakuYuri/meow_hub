@@ -1,6 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import MessagesPanel from './MessagesPanel';
 import { Notice, EmptyState } from './ui';
+import { loadSettings, saveSettings, useCollapseLines, autoCollapseLines, useViewportHeight, COLLAPSE_LINE_OPTIONS } from './settings';
 import { 
   Send, 
   ShieldCheck, 
@@ -21,7 +22,9 @@ import {
   ArrowLeft,
   Pencil,
   Check,
-  X
+  X,
+  Settings,
+  Rows3
 } from 'lucide-react';
 
 const API_BASE = import.meta.env.VITE_API_BASE || "https://meowapi.3geeks.top";
@@ -49,6 +52,14 @@ export default function App() {
   const [loginError, setLoginError] = useState('');
   const [copyTip, setCopyTip] = useState(''); // 复制成功提示文本
   const [dataMessage, setDataMessage] = useState({ type: '', text: '' });
+  const [settings, setSettings] = useState(loadSettings);
+  const collapseLines = useCollapseLines(settings);
+  const viewportHeight = useViewportHeight();
+  const updateSettings = (patch) => {
+    const next = { ...settings, ...patch };
+    setSettings(next);
+    saveSettings(next);
+  };
   // 找回密码：null = 不在找回流程，'request' = 输入用户名，'confirm' = 输入验证码与新密码
   const [resetStep, setResetStep] = useState(null);
   const [resetInput, setResetInput] = useState({ username: '', code: '', newPassword: '', confirmPassword: '' });
@@ -615,6 +626,7 @@ export default function App() {
     { id: 'trash', label: '回收站', icon: Trash2 },
     { id: 'data', label: '备份', icon: Database },
     { id: 'security', label: '账号', icon: ShieldCheck },
+    { id: 'settings', label: '设置', icon: Settings },
   ];
   const selectTab = (id) => {
     if (activeTab === id && (id === 'messages' || id === 'trash')) setMessagesRefreshKey(k => k + 1);
@@ -676,11 +688,11 @@ export default function App() {
         </div>
 
         {activeTab === 'messages' && (
-          <MessagesPanel apiBase={API_BASE} user={user} mode="inbox" refreshKey={messagesRefreshKey} onAuthFail={handleLogout} />
+          <MessagesPanel apiBase={API_BASE} user={user} mode="inbox" refreshKey={messagesRefreshKey} onAuthFail={handleLogout} collapseLines={collapseLines} />
         )}
 
         {activeTab === 'trash' && (
-          <MessagesPanel apiBase={API_BASE} user={user} mode="trash" refreshKey={messagesRefreshKey} onAuthFail={handleLogout} />
+          <MessagesPanel apiBase={API_BASE} user={user} mode="trash" refreshKey={messagesRefreshKey} onAuthFail={handleLogout} collapseLines={collapseLines} />
         )}
 
         {activeTab === 'devices' && (
@@ -780,6 +792,38 @@ export default function App() {
           </div>
         )}
 
+        {activeTab === 'settings' && (
+          <div className="space-y-4 fade-up">
+            <section className="card p-5">
+              <div className="flex items-start gap-4">
+                <div className="w-11 h-11 rounded-xl bg-indigo-50 text-indigo-600 flex items-center justify-center flex-shrink-0"><Rows3 size={20} /></div>
+                <div className="flex-1 min-w-0">
+                  <h3 className="font-semibold text-slate-900">折叠长消息</h3>
+                  <p className="text-sm text-slate-500 mt-1">正文超过一定行数时只显示开头，点「展开全文」查看全部。验证码不受影响，始终显示。</p>
+                </div>
+                <Switch checked={settings.collapseLongMessages} onChange={v => updateSettings({ collapseLongMessages: v })} label="折叠长消息" />
+              </div>
+              <div className={`mt-5 pt-5 border-t border-slate-100 transition ${settings.collapseLongMessages ? '' : 'opacity-40 pointer-events-none'}`}>
+                <p className="label">超过多少行时折叠</p>
+                <div className="flex flex-wrap gap-2">
+                  {['auto', ...COLLAPSE_LINE_OPTIONS].map(v => {
+                    const active = String(settings.collapseLines) === String(v);
+                    return (
+                      <button key={v} type="button" onClick={() => updateSettings({ collapseLines: v })} className={`h-9 px-3.5 rounded-lg text-sm font-medium border transition ${active ? 'bg-indigo-600 border-indigo-600 text-white' : 'bg-white border-slate-200 text-slate-600 hover:border-slate-300'}`}>
+                        {v === 'auto' ? '自动' : `${v} 行`}
+                      </button>
+                    );
+                  })}
+                </div>
+                <p className="text-xs text-slate-400 mt-3">
+                  自动：按屏幕可显示的高度调整，屏幕越高显示越多。当前屏幕为 {autoCollapseLines(viewportHeight)} 行。
+                </p>
+              </div>
+            </section>
+            <p className="text-xs text-slate-400 px-1">设置只保存在当前浏览器中。</p>
+          </div>
+        )}
+
         {activeTab === 'security' && (
           <div className="grid grid-cols-1 md:grid-cols-2 gap-4 fade-up">
             <section className="card p-5">
@@ -864,3 +908,17 @@ function CopyButton({ copied, onClick }) {
   );
 }
 
+function Switch({ checked, onChange, label }) {
+  return (
+    <button
+      type="button"
+      role="switch"
+      aria-checked={checked}
+      aria-label={label}
+      onClick={() => onChange(!checked)}
+      className={`relative inline-flex h-6 w-11 flex-shrink-0 items-center rounded-full transition ${checked ? 'bg-indigo-600' : 'bg-slate-300'}`}
+    >
+      <span className={`inline-block h-5 w-5 rounded-full bg-white shadow transition-transform ${checked ? 'translate-x-5.5' : 'translate-x-0.5'}`} />
+    </button>
+  );
+}
