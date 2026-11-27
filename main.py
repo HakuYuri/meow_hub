@@ -189,7 +189,7 @@ def normalize_username(username: str) -> str:
 
 def validate_username(username: str):
     if not USERNAME_PATTERN.match(username):
-        raise HTTPException(status_code=400, detail="用户名需为 3-32 位字母、数字或 _ . -，且以字母或数字开头")
+        raise HTTPException(status_code=400, detail="用户名需为 3–32 位，只能包含字母、数字和 _ . -，并以字母或数字开头")
 
 # 登录失败限流（进程内存）：同一用户名 15 分钟内最多失败 10 次
 LOGIN_FAIL_LIMIT = 10
@@ -212,7 +212,7 @@ def record_login_failure(username: str):
 
 def validate_new_password(password: str):
     if len(password) < PASSWORD_MIN_LEN or len(password) > PASSWORD_MAX_LEN:
-        raise HTTPException(status_code=400, detail=f"密码长度需为 {PASSWORD_MIN_LEN}-{PASSWORD_MAX_LEN} 位")
+        raise HTTPException(status_code=400, detail=f"密码长度需在 {PASSWORD_MIN_LEN}–{PASSWORD_MAX_LEN} 位之间")
 
 # --- Pydantic 请求模型 ---
 class AuthBase(BaseModel):
@@ -233,7 +233,7 @@ class UpdateDeviceRequest(AuthBase):
 def resolve_device_note(note: Optional[str], other_notes, position: Optional[int] = None) -> str:
     note = (note or "").strip()
     if len(note) > DEVICE_NOTE_MAX_LEN:
-        raise HTTPException(status_code=400, detail=f"备注最多 {DEVICE_NOTE_MAX_LEN} 个字符")
+        raise HTTPException(status_code=400, detail=f"备注不能超过 {DEVICE_NOTE_MAX_LEN} 个字")
     return note or default_device_note(other_notes, position)
 
 class MessageRequest(AuthBase):
@@ -353,7 +353,7 @@ def get_db():
 def verify_user(db: Session, token: str, password: str):
     user = db.query(User).filter(User.token == token).first()
     if not user or not check_password(password, user.password):
-        raise HTTPException(status_code=401, detail="Invalid token or password")
+        raise HTTPException(status_code=401, detail="登录已失效，请重新登录")
     return user
 
 def message_dict(m: "PushMessage") -> dict:
@@ -427,7 +427,7 @@ async def register_user(req: RegisterRequest, db: Session = Depends(get_db)):
 async def login(req: LoginRequest, db: Session = Depends(get_db)):
     username = normalize_username(req.username)
     if login_blocked(username):
-        raise HTTPException(status_code=429, detail="登录失败次数过多，请 15 分钟后再试")
+        raise HTTPException(status_code=429, detail="密码错误次数太多，请 15 分钟后再试")
     user = db.query(User).filter(User.username == username).first()
     if not user or not check_password(req.password, user.password):
         record_login_failure(username)
@@ -461,7 +461,7 @@ async def change_password(req: ChangePasswordRequest, db: Session = Depends(get_
     db.commit()
     return {"status": "success"}
 
-RESET_SENT_MESSAGE = "如果该用户存在且已绑定设备或已登录安卓客户端，验证码已推送到你的设备"
+RESET_SENT_MESSAGE = "验证码已发送。如果这个账号绑定了 Bark 设备或登录过安卓客户端，稍后就会收到"
 
 @app.post("/password/reset/request")
 async def request_password_reset(req: ResetRequest, db: Session = Depends(get_db)):
@@ -473,7 +473,7 @@ async def request_password_reset(req: ResetRequest, db: Session = Depends(get_db
         return {"status": "sent", "message": RESET_SENT_MESSAGE}
     latest = db.query(PasswordReset).filter(PasswordReset.user_id == user.id).order_by(PasswordReset.created_at.desc()).first()
     if latest and now - latest.created_at < RESET_CODE_COOLDOWN:
-        raise HTTPException(status_code=429, detail="请求过于频繁，请稍后再试")
+        raise HTTPException(status_code=429, detail="操作太频繁了，请 1 分钟后再试")
     code = f"{secrets.randbelow(10**6):06d}"
     db.query(PasswordReset).filter(PasswordReset.user_id == user.id).delete()
     db.add(PasswordReset(user_id=user.id, code_hash=hash_password(code), created_at=now, expires_at=now + RESET_CODE_TTL))
@@ -558,7 +558,7 @@ def batch_target(db: Session, user_id: int, trash: bool, req: MessageBatchReques
     if req.all_matching:
         return query
     if not req.ids:
-        raise HTTPException(status_code=400, detail="未选择任何消息")
+        raise HTTPException(status_code=400, detail="请先选择要操作的消息")
     return query.filter(PushMessage.id.in_(req.ids))
 
 @app.post("/messages")

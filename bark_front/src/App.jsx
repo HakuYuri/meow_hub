@@ -1,10 +1,10 @@
 import React, { useState, useEffect } from 'react';
 import MessagesPanel from './MessagesPanel';
+import { Notice, EmptyState } from './ui';
 import { 
   Send, 
   ShieldCheck, 
-  Key, 
-  Server, 
+  Key,  
   PlusCircle, 
   Trash2, 
   Copy, 
@@ -13,14 +13,10 @@ import {
   MessageSquare,
   Smartphone,
   CheckCircle,
-  AlertTriangle,
-  XCircle,
   Download,
   Upload,
   Database,
-  ChevronDown,
   Info,
-  Search,
   Lock,
   ArrowLeft,
   Pencil,
@@ -28,7 +24,8 @@ import {
   X
 } from 'lucide-react';
 
-const API_BASE = "https://meowapi.3geeks.top";
+const API_BASE = import.meta.env.VITE_API_BASE || "https://meowapi.3geeks.top";
+const USERNAME_RULE = '用户名需为 3–32 位，只能包含字母、数字和 _ . -，并以字母或数字开头';
 
 export default function App() {
   // --- 状态定义 ---
@@ -50,9 +47,9 @@ export default function App() {
   const [authMode, setAuthMode] = useState('login'); // 'login' | 'register'
   const [username, setUsername] = useState('');
   const [loginError, setLoginError] = useState('');
-  const [importMode, setImportMode] = useState(null);
   const [copyTip, setCopyTip] = useState(''); // 复制成功提示文本
-  // 找回密码：null = 不在找回流程，'request' = 输入 Token，'confirm' = 输入验证码与新密码
+  const [dataMessage, setDataMessage] = useState({ type: '', text: '' });
+  // 找回密码：null = 不在找回流程，'request' = 输入用户名，'confirm' = 输入验证码与新密码
   const [resetStep, setResetStep] = useState(null);
   const [resetInput, setResetInput] = useState({ username: '', code: '', newPassword: '', confirmPassword: '' });
   const [resetNotice, setResetNotice] = useState('');
@@ -80,16 +77,16 @@ export default function App() {
     e.preventDefault();
     const username = authInput.username.trim();
     if (!username || !authInput.password) {
-      setLoginError('请填写用户名和密码');
+      setLoginError('请输入用户名和密码');
       return;
     }
     if (!/^[A-Za-z0-9][A-Za-z0-9_.-]{2,31}$/.test(username)) {
-      setLoginError('用户名需为 3-32 位字母、数字或 _ . -，且以字母或数字开头');
+      setLoginError(USERNAME_RULE);
       return;
     }
     const pwError = checkNewPassword(authInput.password, authInput.confirmPassword);
     if (pwError) {
-      setLoginError(pwError.replace('新密码', '密码'));
+      setLoginError(pwError);
       return;
     }
     setLoading(true);
@@ -107,7 +104,7 @@ export default function App() {
       const data = await res.json();
       setNewRegUser({ token: data.token, username: data.username, password: authInput.password });
     } catch {
-      setLoginError("无法连接到服务器，请确保 Meow 后端已启动");
+      setLoginError('网络连接失败，请检查网络后重试');
     } finally {
       setLoading(false);
     }
@@ -124,7 +121,7 @@ export default function App() {
   const handleLogin = async (e) => {
     e.preventDefault();
     if (!authInput.username.trim() || !authInput.password) {
-      setLoginError('请填写完整信息');
+      setLoginError('请输入用户名和密码');
       return;
     }
     setLoading(true);
@@ -142,10 +139,10 @@ export default function App() {
       } else if (res.status === 401 || res.status === 429) {
         setLoginError(await readError(res, '用户名或密码不正确'));
       } else {
-        setLoginError('服务器响应异常');
+        setLoginError('服务器出了点问题，请稍后再试');
       }
     } catch {
-      setLoginError('网络连接失败，请检查 Meow 服务是否运行');
+      setLoginError('网络连接失败，请检查网络后重试');
     } finally {
       setLoading(false);
     }
@@ -161,8 +158,8 @@ export default function App() {
   };
 
   const checkNewPassword = (newPassword, confirmPassword) => {
-    if (newPassword.length < 8 || newPassword.length > 128) return '新密码长度需为 8-128 位';
-    if (newPassword !== confirmPassword) return '两次输入的新密码不一致';
+    if (newPassword.length < 8 || newPassword.length > 128) return '密码长度需在 8–128 位之间';
+    if (newPassword !== confirmPassword) return '两次输入的密码不一致';
     return '';
   };
 
@@ -187,7 +184,7 @@ export default function App() {
   const handleResetRequest = async (e) => {
     e?.preventDefault();
     if (!resetInput.username.trim()) {
-      setLoginError('请填写用户名');
+      setLoginError('请输入用户名');
       return;
     }
     setLoading(true);
@@ -206,7 +203,7 @@ export default function App() {
       setResetNotice(data.message);
       setResetStep('confirm');
     } catch {
-      setLoginError('网络连接失败，请检查 Meow 服务是否运行');
+      setLoginError('网络连接失败，请检查网络后重试');
     } finally {
       setLoading(false);
     }
@@ -215,7 +212,7 @@ export default function App() {
   const handleResetConfirm = async (e) => {
     e.preventDefault();
     const pwError = checkNewPassword(resetInput.newPassword, resetInput.confirmPassword);
-    if (!resetInput.code) return setLoginError('请填写验证码');
+    if (!resetInput.code.trim()) return setLoginError('请输入验证码');
     if (pwError) return setLoginError(pwError);
     setLoading(true);
     setLoginError('');
@@ -241,10 +238,10 @@ export default function App() {
         const data = await loginRes.json();
         saveUser({ token: data.token, username: data.username, password: resetInput.newPassword });
       } else {
-        setLoginError('密码已重置，请使用新密码登录');
+        setLoginError('密码已重置，请用新密码登录');
       }
     } catch {
-      setLoginError('网络连接失败，请检查 Meow 服务是否运行');
+      setLoginError('网络连接失败，请检查网络后重试');
     } finally {
       setLoading(false);
     }
@@ -253,9 +250,9 @@ export default function App() {
   const handleChangeUsername = async (e) => {
     e.preventDefault();
     const newUsername = nameInput.newUsername.trim();
-    if (!newUsername || !nameInput.password) return setNameMessage({ type: 'error', text: '请填写新用户名和当前密码' });
+    if (!newUsername || !nameInput.password) return setNameMessage({ type: 'error', text: '请输入新用户名和当前密码' });
     if (!/^[A-Za-z0-9][A-Za-z0-9_.-]{2,31}$/.test(newUsername)) {
-      return setNameMessage({ type: 'error', text: '用户名需为 3-32 位字母、数字或 _ . -，且以字母或数字开头' });
+      return setNameMessage({ type: 'error', text: USERNAME_RULE });
     }
     setLoading(true);
     setNameMessage({ type: '', text: '' });
@@ -279,7 +276,7 @@ export default function App() {
       setNameInput({ newUsername: '', password: '' });
       setNameMessage({ type: 'success', text: `用户名已改为 ${data.username}，下次请用新用户名登录` });
     } catch {
-      setNameMessage({ type: 'error', text: '网络连接失败，请检查 Meow 服务是否运行' });
+      setNameMessage({ type: 'error', text: '网络连接失败，请检查网络后重试' });
     } finally {
       setLoading(false);
     }
@@ -288,7 +285,7 @@ export default function App() {
   const handleChangePassword = async (e) => {
     e.preventDefault();
     const pwError = checkNewPassword(pwInput.newPassword, pwInput.confirmPassword);
-    if (!pwInput.current) return setPwMessage({ type: 'error', text: '请填写当前密码' });
+    if (!pwInput.current) return setPwMessage({ type: 'error', text: '请输入当前密码' });
     if (pwError) return setPwMessage({ type: 'error', text: pwError });
     setLoading(true);
     setPwMessage({ type: '', text: '' });
@@ -308,9 +305,9 @@ export default function App() {
       }
       saveUser({ ...user, password: pwInput.newPassword });
       setPwInput({ current: '', newPassword: '', confirmPassword: '' });
-      setPwMessage({ type: 'success', text: '密码已修改' });
+      setPwMessage({ type: 'success', text: '密码已更新' });
     } catch {
-      setPwMessage({ type: 'error', text: '网络连接失败，请检查 Meow 服务是否运行' });
+      setPwMessage({ type: 'error', text: '网络连接失败，请检查网络后重试' });
     } finally {
       setLoading(false);
     }
@@ -327,12 +324,13 @@ export default function App() {
     setPwMessage({ type: '', text: '' });
     setNameInput({ newUsername: '', password: '' });
     setNameMessage({ type: '', text: '' });
+    setDataMessage({ type: '', text: '' });
+    setActiveTab('messages');
   };
 
   const fetchDevices = async () => {
     if (!user) return;
     try {
-      // 修改为 POST 请求
       const res = await fetch(`${API_BASE}/config`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
@@ -365,7 +363,7 @@ export default function App() {
         body: JSON.stringify({ token: user.token, password: user.password, url: newDeviceUrl.trim(), note: newDeviceNote })
       });
       if (!res.ok) {
-        setDeviceError(await readError(res, '绑定失败'));
+        setDeviceError(await readError(res, '添加失败，请稍后再试'));
         return;
       }
       setNewDeviceUrl('');
@@ -373,7 +371,7 @@ export default function App() {
       fetchDevices();
     } catch (err) {
       console.error("添加设备失败", err);
-      setDeviceError('网络连接失败，请检查 Meow 服务是否运行');
+      setDeviceError('网络连接失败，请检查网络后重试');
     }
   };
 
@@ -387,20 +385,21 @@ export default function App() {
         body: JSON.stringify({ token: user.token, password: user.password, device_id: editingDevice.id, note: editingDevice.note })
       });
       if (!res.ok) {
-        setDeviceError(await readError(res, '保存备注失败'));
+        setDeviceError(await readError(res, '备注保存失败，请稍后再试'));
         return;
       }
       setEditingDevice(null);
       fetchDevices();
     } catch (err) {
       console.error("保存备注失败", err);
-      setDeviceError('网络连接失败，请检查 Meow 服务是否运行');
+      setDeviceError('网络连接失败，请检查网络后重试');
     }
   };
 
-  const deleteDevice = async (id) => {
+  const deleteDevice = async (device) => {
+    if (!window.confirm(`确定删除「${device.note || `设备 ${device.id}`}」吗？删除后不再向它转发推送。`)) return;
+    const id = device.id;
     try {
-      // 修改为 POST 请求
       await fetch(`${API_BASE}/config/delete`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
@@ -414,8 +413,8 @@ export default function App() {
 
   const handleExport = async () => {
     setLoading(true);
+    setDataMessage({ type: '', text: '' });
     try {
-      // 修改为 POST 请求
       const res = await fetch(`${API_BASE}/data/export`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
@@ -427,11 +426,12 @@ export default function App() {
       const url = URL.createObjectURL(blob);
       const a = document.createElement('a');
       a.href = url;
-      a.download = `meow_backup_${new Date().getTime()}.json`;
+      a.download = `meow-backup-${new Date().toISOString().slice(0, 10)}.json`;
       a.click();
       URL.revokeObjectURL(url);
-    } catch (err) {
-      alert("导出失败: " + err.message);
+      setDataMessage({ type: 'success', text: '备份文件已开始下载' });
+    } catch {
+      setDataMessage({ type: 'error', text: '导出失败，请稍后再试' });
     } finally {
       setLoading(false);
     }
@@ -439,13 +439,21 @@ export default function App() {
 
   const handleImport = async (event, mode) => {
     const file = event.target.files[0];
+    event.target.value = '';
     if (!file) return;
+    if (mode === 'overwrite' && !window.confirm('覆盖导入会清空你现有的设备和消息，确定继续吗？')) return;
+    setDataMessage({ type: '', text: '' });
     const reader = new FileReader();
     reader.onload = async (e) => {
+      let jsonData;
       try {
-        const jsonData = JSON.parse(e.target.result);
+        jsonData = JSON.parse(e.target.result);
+      } catch {
+        setDataMessage({ type: 'error', text: '无法读取这个文件，请选择 Meow 导出的 JSON 备份' });
+        return;
+      }
+      try {
         setLoading(true);
-        // 修改为 POST 请求，传递 token, password, mode 和 data
         const res = await fetch(`${API_BASE}/data/import`, {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
@@ -456,13 +464,12 @@ export default function App() {
             data: jsonData 
           })
         });
-        if (!res.ok) throw new Error("导入失败");
-        alert("数据导入成功！");
+        if (!res.ok) throw new Error(await readError(res, '导入失败，请稍后再试'));
+        setDataMessage({ type: 'success', text: '导入完成' });
         fetchDevices();
         setMessagesRefreshKey(k => k + 1);
-        setImportMode(null);
       } catch (err) {
-        alert("导入失败: " + err.message);
+        setDataMessage({ type: 'error', text: err.message === 'Failed to fetch' ? '网络连接失败，请检查网络后重试' : err.message });
       } finally {
         setLoading(false);
       }
@@ -476,180 +483,198 @@ export default function App() {
     }
   }, [user]);
 
+
+  const clearOnChange = (setter, value, field, clear) => e => { setter({ ...value, [field]: e.target.value }); clear(); };
+
   if (newRegUser) {
+    const regUrl = `${API_BASE}/${newRegUser.token}`;
     return (
-      <div className="min-h-screen bg-slate-50 flex items-center justify-center p-4">
-        <div className="max-w-md w-full bg-white rounded-3xl shadow-xl border border-blue-100 p-8">
-          <div className="text-center mb-6">
-            <div className="bg-green-100 w-16 h-16 rounded-full flex items-center justify-center mx-auto mb-4">
-              <CheckCircle className="text-green-500 w-8 h-8" />
-            </div>
-            <h1 className="text-2xl font-bold text-slate-800">注册成功</h1>
-            <p className="text-slate-500 text-sm mt-2">用户名 <span className="font-bold text-slate-700">{newRegUser.username}</span>，以后用用户名和密码登录</p>
+      <AuthShell>
+        <div className="text-center mb-6">
+          <div className="w-14 h-14 rounded-2xl bg-emerald-50 flex items-center justify-center mx-auto mb-4 ring-8 ring-emerald-50/50">
+            <CheckCircle className="text-emerald-500 w-7 h-7" />
           </div>
-          <div className="space-y-4 mb-8">
-            <div className="bg-slate-50 p-4 rounded-2xl border border-slate-100 relative">
-              <label className="text-[10px] font-bold text-slate-400 uppercase block mb-1">你的推送 URL</label>
-              <div className="flex items-center justify-between gap-2 font-mono text-sm">
-                <span className="truncate">{`${API_BASE}/${newRegUser.token}`}</span>
-                <button onClick={() => copyToClipboard(`${API_BASE}/${newRegUser.token}`, 'reg-url')} className="text-blue-500 hover:bg-blue-50 p-1 rounded transition relative">
-                  <Copy size={16}/>
-                  {copyTip === 'reg-url' && <span className="absolute -top-8 left-1/2 -translate-x-1/2 bg-slate-800 text-white text-[10px] px-2 py-1 rounded shadow-lg animate-in fade-in zoom-in duration-200">已复制</span>}
-                </button>
-              </div>
-              <p className="text-xs text-slate-400 mt-2">把它填到 Bark / SMSForwarder 等应用里即可推送；登录后也能随时查看。</p>
-            </div>
-            <p className="text-xs text-slate-400 flex items-start gap-1"><Info size={14} className="flex-shrink-0 mt-0.5"/>登录后在「设备分发」绑定你的 Bark 地址，忘记密码时验证码会推送到这些设备。</p>
-          </div>
-          <button onClick={confirmRegistration} className="w-full bg-blue-600 text-white py-4 rounded-2xl font-bold hover:bg-blue-700 transition shadow-lg">进入 Meow</button>
+          <h1 className="text-xl font-semibold text-slate-900">注册成功</h1>
+          <p className="text-slate-500 text-sm mt-1.5">欢迎，<span className="font-medium text-slate-700">{newRegUser.username}</span>！以后用用户名和密码登录即可。</p>
         </div>
-      </div>
+        <div className="rounded-xl bg-slate-50 border border-slate-100 p-4 mb-4">
+          <p className="label">你的推送地址</p>
+          <div className="flex items-center gap-2">
+            <code className="flex-1 min-w-0 truncate text-sm font-mono text-slate-700">{regUrl}</code>
+            <CopyButton copied={copyTip === 'reg-url'} onClick={() => copyToClipboard(regUrl, 'reg-url')} />
+          </div>
+          <p className="text-xs text-slate-400 mt-2 leading-relaxed">在 SMSForwarder 等支持 Bark 协议的应用里填入这个地址，就能把通知推送到 Meow。登录后也能随时查看。</p>
+        </div>
+        <div className="alert alert-info mb-6">
+          <Info size={16} className="flex-shrink-0 mt-0.5" />
+          <span>建议进入后先在「设备」里添加你的 Bark 地址，忘记密码时验证码会推送到这些设备上。</span>
+        </div>
+        <button onClick={confirmRegistration} className="btn btn-primary w-full">开始使用</button>
+      </AuthShell>
     );
   }
 
-  const inputClass = "w-full px-4 py-3 rounded-xl border border-slate-200 focus:ring-2 focus:ring-blue-500 outline-none";
-
   if (!user && resetStep) {
     return (
-      <div className="min-h-screen bg-slate-50 flex items-center justify-center p-4">
-        <div className="max-w-md w-full bg-white rounded-3xl shadow-xl border border-slate-100 p-8">
-          <button onClick={closeReset} className="flex items-center gap-1 text-sm text-slate-400 hover:text-slate-600 mb-6"><ArrowLeft size={16}/> 返回登录</button>
-          <div className="text-center mb-8">
-            <div className="bg-blue-500 w-16 h-16 rounded-2xl flex items-center justify-center mx-auto mb-4 shadow-lg shadow-blue-200">
-              <Lock className="text-white w-8 h-8" />
-            </div>
-            <h1 className="text-2xl font-bold text-slate-800">找回密码</h1>
-            <p className="text-slate-500 text-sm mt-1">验证码将推送到该账号已绑定的设备</p>
-          </div>
-          {loginError && <div className="mb-6 bg-red-50 border border-red-100 text-red-600 px-4 py-3 rounded-xl flex items-center gap-2 text-sm"><XCircle size={16}/>{loginError}</div>}
-          {resetStep === 'request' ? (
-            <form onSubmit={handleResetRequest} className="space-y-4">
-              <input type="text" autoComplete="username" placeholder="用户名（老用户为推送 Token）" className={inputClass} value={resetInput.username} onChange={e => {setResetInput({...resetInput, username: e.target.value}); setLoginError('');}} />
-              <button type="submit" disabled={loading} className="w-full bg-slate-900 text-white py-3 rounded-xl font-bold hover:bg-slate-800 transition flex justify-center items-center gap-2">
-                {loading && <RefreshCcw size={18} className="animate-spin" />} 发送验证码
-              </button>
-            </form>
-          ) : (
-            <form onSubmit={handleResetConfirm} className="space-y-4">
-              {resetNotice && <div className="bg-blue-50 border border-blue-100 text-blue-700 px-4 py-3 rounded-xl flex items-center gap-2 text-sm"><Info size={16} className="flex-shrink-0"/>{resetNotice}</div>}
-              <input type="text" inputMode="numeric" autoComplete="one-time-code" placeholder="6 位验证码" className={inputClass} value={resetInput.code} onChange={e => {setResetInput({...resetInput, code: e.target.value}); setLoginError('');}} />
-              <input type="password" autoComplete="new-password" placeholder="新密码（8-128 位）" className={inputClass} value={resetInput.newPassword} onChange={e => {setResetInput({...resetInput, newPassword: e.target.value}); setLoginError('');}} />
-              <input type="password" autoComplete="new-password" placeholder="确认新密码" className={inputClass} value={resetInput.confirmPassword} onChange={e => {setResetInput({...resetInput, confirmPassword: e.target.value}); setLoginError('');}} />
-              <button type="submit" disabled={loading} className="w-full bg-slate-900 text-white py-3 rounded-xl font-bold hover:bg-slate-800 transition flex justify-center items-center gap-2">
-                {loading && <RefreshCcw size={18} className="animate-spin" />} 重置密码并登录
-              </button>
-              <button type="button" disabled={loading} onClick={handleResetRequest} className="w-full text-sm text-slate-400 hover:text-slate-600">没收到？重新发送</button>
-            </form>
-          )}
+      <AuthShell>
+        <button onClick={closeReset} className="btn-ghost -ml-3 mb-4 text-slate-500"><ArrowLeft size={16}/> 返回登录</button>
+        <div className="mb-6">
+          <h1 className="text-xl font-semibold text-slate-900">找回密码</h1>
+          <p className="text-slate-500 text-sm mt-1.5">我们会把验证码推送到这个账号绑定的设备上。</p>
         </div>
-      </div>
+        {loginError && <Notice type="error" text={loginError} className="mb-4" />}
+        {resetStep === 'request' ? (
+          <form onSubmit={handleResetRequest} className="space-y-4">
+            <Field label="用户名" hint="早期注册的账号，用户名就是推送 Token">
+              <input type="text" autoComplete="username" autoFocus className="input" value={resetInput.username} onChange={clearOnChange(setResetInput, resetInput, 'username', () => setLoginError(''))} />
+            </Field>
+            <button type="submit" disabled={loading} className="btn btn-primary w-full">
+              {loading && <RefreshCcw size={16} className="animate-spin" />} 发送验证码
+            </button>
+          </form>
+        ) : (
+          <form onSubmit={handleResetConfirm} className="space-y-4">
+            {resetNotice && <Notice type="info" text={resetNotice} />}
+            <Field label="验证码">
+              <input type="text" inputMode="numeric" autoComplete="one-time-code" autoFocus placeholder="6 位数字" className="input font-mono tracking-widest" value={resetInput.code} onChange={clearOnChange(setResetInput, resetInput, 'code', () => setLoginError(''))} />
+            </Field>
+            <Field label="新密码">
+              <input type="password" autoComplete="new-password" placeholder="至少 8 位" className="input" value={resetInput.newPassword} onChange={clearOnChange(setResetInput, resetInput, 'newPassword', () => setLoginError(''))} />
+            </Field>
+            <Field label="确认新密码">
+              <input type="password" autoComplete="new-password" className="input" value={resetInput.confirmPassword} onChange={clearOnChange(setResetInput, resetInput, 'confirmPassword', () => setLoginError(''))} />
+            </Field>
+            <button type="submit" disabled={loading} className="btn btn-primary w-full">
+              {loading && <RefreshCcw size={16} className="animate-spin" />} 重置密码并登录
+            </button>
+            <button type="button" disabled={loading} onClick={handleResetRequest} className="w-full text-sm text-slate-500 hover:text-indigo-600 transition">没收到？重新发送</button>
+          </form>
+        )}
+      </AuthShell>
     );
   }
 
   if (!user) {
+    const isLogin = authMode === 'login';
+    const switchMode = (mode) => {
+      setAuthMode(mode);
+      setLoginError('');
+      setAuthInput({ ...authInput, password: '', confirmPassword: '' });
+    };
+    const onAuth = (field) => clearOnChange(setAuthInput, authInput, field, () => setLoginError(''));
     return (
-      <div className="min-h-screen bg-slate-50 flex items-center justify-center p-4">
-        <div className="max-w-md w-full bg-white rounded-3xl shadow-xl border border-slate-100 p-8">
-          <div className="text-center mb-8">
-            <div className="bg-blue-500 w-16 h-16 rounded-2xl flex items-center justify-center mx-auto mb-4 shadow-lg shadow-blue-200">
-              <Send className="text-white w-8 h-8" />
-            </div>
-            <h1 className="text-2xl font-bold text-slate-800">Meow</h1>
-            <p className="text-slate-500 text-sm mt-1">你的私有通知中转站</p>
-          </div>
-          {loginError && <div className="mb-6 bg-red-50 border border-red-100 text-red-600 px-4 py-3 rounded-xl flex items-center gap-2 text-sm"><XCircle size={16}/>{loginError}</div>}
-          {authMode === 'login' ? (
-            <form onSubmit={handleLogin} className="space-y-4">
-              <input type="text" autoComplete="username" placeholder="用户名（老用户为推送 Token）" className={inputClass} value={authInput.username} onChange={e => {setAuthInput({...authInput, username: e.target.value}); setLoginError('');}} />
-              <input type="password" autoComplete="current-password" placeholder="密码" className={inputClass} value={authInput.password} onChange={e => {setAuthInput({...authInput, password: e.target.value}); setLoginError('');}} />
-              <button type="submit" disabled={loading} className="w-full bg-slate-900 text-white py-3 rounded-xl font-bold hover:bg-slate-800 transition flex justify-center items-center gap-2">
-                {loading && <RefreshCcw size={18} className="animate-spin" />} {loading ? "正在连接..." : "登录 Meow"}
-              </button>
-              <button type="button" onClick={openReset} className="w-full text-sm text-slate-400 hover:text-slate-600">忘记密码？</button>
-            </form>
-          ) : (
-            <form onSubmit={handleRegister} className="space-y-4">
-              <input type="text" autoComplete="username" placeholder="用户名（3-32 位字母、数字或 _ . -）" className={inputClass} value={authInput.username} onChange={e => {setAuthInput({...authInput, username: e.target.value}); setLoginError('');}} />
-              <input type="password" autoComplete="new-password" placeholder="密码（8-128 位）" className={inputClass} value={authInput.password} onChange={e => {setAuthInput({...authInput, password: e.target.value}); setLoginError('');}} />
-              <input type="password" autoComplete="new-password" placeholder="确认密码" className={inputClass} value={authInput.confirmPassword} onChange={e => {setAuthInput({...authInput, confirmPassword: e.target.value}); setLoginError('');}} />
-              <button type="submit" disabled={loading} className="w-full bg-slate-900 text-white py-3 rounded-xl font-bold hover:bg-slate-800 transition flex justify-center items-center gap-2">
-                {loading && <RefreshCcw size={18} className="animate-spin" />} {loading ? "正在注册..." : "注册并加入 Meow"}
-              </button>
-            </form>
-          )}
-          <div className="relative my-8"><div className="absolute inset-0 flex items-center"><span className="w-full border-t border-slate-100"></span></div><div className="relative flex justify-center text-xs uppercase"><span className="bg-white px-2 text-slate-400">或者</span></div></div>
-          <button onClick={() => { setAuthMode(authMode === 'login' ? 'register' : 'login'); setLoginError(''); setAuthInput({ ...authInput, password: '', confirmPassword: '' }); }} className="w-full border-2 border-slate-900 text-slate-900 py-3 rounded-xl font-bold hover:bg-slate-50 transition">
-            {authMode === 'login' ? '注册新账号' : '已有账号，去登录'}
-          </button>
+      <AuthShell>
+        <div className="text-center mb-7">
+          <Logo className="mx-auto mb-4" size="lg" />
+          <h1 className="text-xl font-semibold text-slate-900">Meow</h1>
+          <p className="text-slate-500 text-sm mt-1">你的私人通知中转站</p>
         </div>
-      </div>
+        <div className="grid grid-cols-2 p-1 rounded-xl bg-slate-100 mb-6">
+          {[['login', '登录'], ['register', '注册']].map(([mode, label]) => (
+            <button key={mode} type="button" onClick={() => switchMode(mode)} className={`h-9 rounded-lg text-sm font-medium transition ${authMode === mode ? 'bg-white text-slate-900 shadow-sm' : 'text-slate-500 hover:text-slate-700'}`}>{label}</button>
+          ))}
+        </div>
+        {loginError && <Notice type="error" text={loginError} className="mb-4" />}
+        {isLogin ? (
+          <form onSubmit={handleLogin} className="space-y-4">
+            <Field label="用户名" hint="早期注册的账号，用户名就是推送 Token">
+              <input type="text" autoComplete="username" className="input" value={authInput.username} onChange={onAuth('username')} />
+            </Field>
+            <Field label="密码" action={<button type="button" onClick={openReset} className="text-xs text-indigo-600 hover:text-indigo-500 font-medium">忘记密码？</button>}>
+              <input type="password" autoComplete="current-password" className="input" value={authInput.password} onChange={onAuth('password')} />
+            </Field>
+            <button type="submit" disabled={loading} className="btn btn-primary w-full !mt-6">
+              {loading && <RefreshCcw size={16} className="animate-spin" />} {loading ? '登录中…' : '登录'}
+            </button>
+          </form>
+        ) : (
+          <form onSubmit={handleRegister} className="space-y-4">
+            <Field label="用户名" hint="3–32 位，可用字母、数字和 _ . -">
+              <input type="text" autoComplete="username" className="input" value={authInput.username} onChange={onAuth('username')} />
+            </Field>
+            <Field label="密码">
+              <input type="password" autoComplete="new-password" placeholder="至少 8 位" className="input" value={authInput.password} onChange={onAuth('password')} />
+            </Field>
+            <Field label="确认密码">
+              <input type="password" autoComplete="new-password" className="input" value={authInput.confirmPassword} onChange={onAuth('confirmPassword')} />
+            </Field>
+            <button type="submit" disabled={loading} className="btn btn-primary w-full !mt-6">
+              {loading && <RefreshCcw size={16} className="animate-spin" />} {loading ? '注册中…' : '创建账号'}
+            </button>
+          </form>
+        )}
+      </AuthShell>
     );
   }
 
   const fullMeowUrl = `${API_BASE}/${user.token}`;
+  const displayName = username || user.username;
+  const tabs = [
+    { id: 'messages', label: '消息', icon: MessageSquare },
+    { id: 'devices', label: '设备', icon: Smartphone, count: devices.length },
+    { id: 'trash', label: '回收站', icon: Trash2 },
+    { id: 'data', label: '备份', icon: Database },
+    { id: 'security', label: '账号', icon: ShieldCheck },
+  ];
+  const selectTab = (id) => {
+    if (activeTab === id && (id === 'messages' || id === 'trash')) setMessagesRefreshKey(k => k + 1);
+    setActiveTab(id);
+  };
 
   return (
-    <div className="min-h-screen bg-[#F8FAFC] text-slate-900 pb-20">
-      <nav className="sticky top-0 z-10 bg-white/80 backdrop-blur-md border-b border-slate-200">
-        <div className="max-w-5xl mx-auto px-4 h-16 flex items-center justify-between">
-          <div className="flex items-center gap-2 font-bold text-xl"><Send className="text-blue-500 w-6 h-6" /><span>Meow Hub</span></div>
-          <div className="flex items-center gap-2">
-            {(username || user.username) && <span className="text-sm text-slate-500 truncate max-w-[12rem]" title={username || user.username}>{username || user.username}</span>}
-            <button onClick={handleLogout} className="flex items-center gap-2 text-sm font-medium text-red-500 hover:bg-red-50 px-3 py-2 rounded-lg transition"><LogOut size={18} /><span>退出</span></button>
+    <div className="min-h-screen pb-20">
+      <nav className="sticky top-0 z-20 bg-white/75 backdrop-blur-xl border-b border-slate-200/70">
+        <div className="max-w-4xl mx-auto px-4 h-14 flex items-center justify-between gap-4">
+          <div className="flex items-center gap-2.5">
+            <Logo />
+            <span className="font-semibold text-slate-900">Meow Hub</span>
+          </div>
+          <div className="flex items-center gap-1">
+            {displayName && (
+              <div className="hidden sm:flex items-center gap-2 pl-1 pr-3 h-8 rounded-full bg-slate-100 text-sm text-slate-600 max-w-[14rem]">
+                <span className="w-6 h-6 rounded-full bg-indigo-600 text-white text-xs font-semibold flex items-center justify-center flex-shrink-0">{displayName.slice(0, 1).toUpperCase()}</span>
+                <span className="truncate" title={displayName}>{displayName}</span>
+              </div>
+            )}
+            <button onClick={handleLogout} className="btn-ghost text-slate-500" title="退出登录"><LogOut size={16} /><span className="hidden sm:inline">退出</span></button>
           </div>
         </div>
       </nav>
 
-      <main className="max-w-5xl mx-auto px-4 mt-8">
-        <div className="grid grid-cols-1 md:grid-cols-2 gap-6 mb-10">
-          <div className="bg-gradient-to-br from-blue-600 to-blue-700 rounded-3xl p-6 text-white shadow-xl relative">
-            <div className="flex justify-between items-center mb-4">
-              <span className="text-blue-100 text-sm font-semibold uppercase tracking-wider">Meow 推送接口 URL</span>
-              <Key size={20} className="opacity-60" />
+      <main className="max-w-4xl mx-auto px-4 mt-6">
+        {/* 推送地址 */}
+        <section className="relative overflow-hidden rounded-2xl bg-gradient-to-br from-indigo-600 via-indigo-600 to-violet-600 text-white p-5 sm:p-6 shadow-lg shadow-indigo-600/20 mb-6">
+          <div className="absolute -top-16 -right-10 w-48 h-48 rounded-full bg-white/10 blur-2xl pointer-events-none" />
+          <div className="relative">
+            <div className="flex items-center justify-between mb-3">
+              <span className="text-sm font-medium text-indigo-100">我的推送地址</span>
+              <span className="text-xs text-indigo-100/80">已添加 {devices.length} 台设备</span>
             </div>
-            <div className="flex items-center gap-3 bg-blue-800/40 p-3 rounded-xl backdrop-blur-sm border border-white/10 relative">
-              <code className="text-sm font-mono truncate flex-1">{fullMeowUrl}</code>
-              <button onClick={() => copyToClipboard(fullMeowUrl, 'full-url')} className="p-2 hover:bg-white/20 rounded-lg transition relative">
-                <Copy size={16}/>
-                {copyTip === 'full-url' && <span className="absolute -top-10 left-1/2 -translate-x-1/2 bg-white text-slate-900 text-[10px] px-2 py-1 rounded shadow-lg font-bold">已复制</span>}
+            <div className="flex items-center gap-2 bg-white/10 border border-white/15 rounded-xl pl-3.5 pr-1.5 py-1.5 backdrop-blur-sm">
+              <code className="flex-1 min-w-0 truncate text-sm font-mono">{fullMeowUrl}</code>
+              <button onClick={() => copyToClipboard(fullMeowUrl, 'full-url')} className={`inline-flex items-center gap-1.5 h-8 px-3 rounded-lg text-sm font-medium transition flex-shrink-0 ${copyTip === 'full-url' ? 'bg-emerald-400/90 text-white' : 'bg-white text-indigo-700 hover:bg-indigo-50'}`}>
+                {copyTip === 'full-url' ? <><Check size={14}/> 已复制</> : <><Copy size={14}/> 复制</>}
               </button>
             </div>
-            <p className="text-xs text-blue-100 mt-4 leading-relaxed opacity-80">
-              直接在 Meow、Bark、SMSForwarder 中使用此 URL 即可分发消息。
+            <p className="text-xs text-indigo-100/90 mt-3 leading-relaxed">
+              把这个地址填到 SMSForwarder 等支持 Bark 协议的应用里，消息就会推送到这里，并同时转发到你添加的设备。
             </p>
           </div>
-          <div className="bg-white rounded-3xl p-6 border border-slate-200 shadow-sm flex flex-col justify-center">
-            <div className="flex justify-between items-center mb-2 text-slate-500"><span className="text-sm font-semibold uppercase tracking-wider">Meow 服务端</span><Server size={20} className="opacity-60" /></div>
-            <div className="flex items-center gap-2">
-              <span className="text-xl font-mono font-bold text-slate-800">{API_BASE}</span>
-            </div>
-            <p className="text-xs text-slate-400 mt-2">确保你的设备在同一局域网或内网穿透正常</p>
+        </section>
+
+        {/* 选项卡 */}
+        <div className="sticky top-14 z-10 -mx-4 px-4 py-2 mb-4 bg-slate-50/85 backdrop-blur-xl">
+          <div className="flex gap-1 p-1 rounded-xl bg-slate-200/60 overflow-x-auto no-scrollbar">
+            {tabs.map(({ id, label, icon: Icon, count }) => (
+              <button key={id} onClick={() => selectTab(id)} className={`flex-1 min-w-fit inline-flex items-center justify-center gap-1.5 h-9 px-2.5 sm:px-3 rounded-lg text-sm font-medium whitespace-nowrap transition ${activeTab === id ? 'bg-white text-slate-900 shadow-sm' : 'text-slate-500 hover:text-slate-800'}`}>
+                <Icon size={16} className={`hidden sm:block ${activeTab === id ? 'text-indigo-600' : ''}`} />
+                {label}
+                {count > 0 && <span className={`text-[11px] px-1.5 rounded-full ${activeTab === id ? 'bg-indigo-50 text-indigo-600' : 'bg-slate-300/60 text-slate-500'}`}>{count}</span>}
+              </button>
+            ))}
           </div>
         </div>
 
-        {/* 选项卡 */}
-        <div className="flex gap-8 border-b border-slate-200 mb-8 overflow-x-auto whitespace-nowrap">
-          <button 
-            onClick={() => { if (activeTab === 'messages') setMessagesRefreshKey(k => k + 1); setActiveTab('messages'); }} 
-            className={`pb-4 px-2 text-sm font-bold transition-all flex items-center gap-2 ${activeTab === 'messages' ? 'text-blue-600 border-b-2 border-blue-600' : 'text-slate-400 hover:text-slate-600'}`}
-          >
-            <MessageSquare size={18} /> 消息流
-          </button>
-          <button onClick={() => setActiveTab('devices')} className={`pb-4 px-2 text-sm font-bold transition-all flex items-center gap-2 ${activeTab === 'devices' ? 'text-blue-600 border-b-2 border-blue-600' : 'text-slate-400 hover:text-slate-600'}`}>
-            <Smartphone size={18} /> 设备分发
-          </button>
-          <button onClick={() => { if (activeTab === 'trash') setMessagesRefreshKey(k => k + 1); setActiveTab('trash'); }} className={`pb-4 px-2 text-sm font-bold transition-all flex items-center gap-2 ${activeTab === 'trash' ? 'text-blue-600 border-b-2 border-blue-600' : 'text-slate-400 hover:text-slate-600'}`}>
-            <Trash2 size={18} /> 回收站
-          </button>
-          <button onClick={() => setActiveTab('data')} className={`pb-4 px-2 text-sm font-bold transition-all flex items-center gap-2 ${activeTab === 'data' ? 'text-blue-600 border-b-2 border-blue-600' : 'text-slate-400 hover:text-slate-600'}`}>
-            <Database size={18} /> 数据备份
-          </button>
-          <button onClick={() => setActiveTab('security')} className={`pb-4 px-2 text-sm font-bold transition-all flex items-center gap-2 ${activeTab === 'security' ? 'text-blue-600 border-b-2 border-blue-600' : 'text-slate-400 hover:text-slate-600'}`}>
-            <ShieldCheck size={18} /> 账号安全
-          </button>
-        </div>
-
-        {/* 内容 */}
         {activeTab === 'messages' && (
           <MessagesPanel apiBase={API_BASE} user={user} mode="inbox" refreshKey={messagesRefreshKey} onAuthFail={handleLogout} />
         )}
@@ -659,121 +684,183 @@ export default function App() {
         )}
 
         {activeTab === 'devices' && (
-          <div className="space-y-6 animate-in fade-in slide-in-from-bottom-2 duration-300">
-            <div className="bg-white rounded-3xl p-6 border border-slate-200 shadow-sm">
-              <h3 className="font-bold mb-4 flex items-center gap-2 text-slate-800"><PlusCircle size={18}/> 绑定下级 Bark 地址</h3>
-              <div className="flex flex-col md:flex-row gap-3">
-                <input type="text" placeholder="https://api.day.app/..." className="flex-1 px-4 py-2 bg-slate-50 border border-slate-200 rounded-xl outline-none focus:ring-2 focus:ring-blue-500 transition text-sm" value={newDeviceUrl} onChange={e => setNewDeviceUrl(e.target.value)} onKeyDown={e => e.key === 'Enter' && addDevice()} />
-                <input type="text" maxLength={64} placeholder={`备注（留空为「${defaultDeviceNote(devices.map(d => d.note))}」）`} className="md:w-56 px-4 py-2 bg-slate-50 border border-slate-200 rounded-xl outline-none focus:ring-2 focus:ring-blue-500 transition text-sm" value={newDeviceNote} onChange={e => setNewDeviceNote(e.target.value)} onKeyDown={e => e.key === 'Enter' && addDevice()} />
-                <button onClick={addDevice} className="bg-blue-600 text-white px-6 py-2 rounded-xl font-bold hover:bg-blue-700 transition">绑定</button>
+          <div className="space-y-4 fade-up">
+            <section className="card p-5">
+              <h3 className="font-semibold text-slate-900">添加 Bark 设备</h3>
+              <p className="text-sm text-slate-500 mt-1 mb-4">收到的每条推送都会同时转发到这里添加的所有设备。</p>
+              <div className="flex flex-col sm:flex-row gap-2">
+                <input type="text" placeholder="Bark 推送地址，如 https://api.day.app/你的Key" className="input flex-1" value={newDeviceUrl} onChange={e => { setNewDeviceUrl(e.target.value); setDeviceError(''); }} onKeyDown={e => e.key === 'Enter' && addDevice()} />
+                <input type="text" maxLength={64} placeholder={`备注（可选，默认「${defaultDeviceNote(devices.map(d => d.note))}」）`} className="input sm:w-60" value={newDeviceNote} onChange={e => setNewDeviceNote(e.target.value)} onKeyDown={e => e.key === 'Enter' && addDevice()} />
+                <button onClick={addDevice} disabled={!newDeviceUrl.trim()} className="btn btn-primary"><PlusCircle size={16}/> 添加</button>
               </div>
-              {deviceError && <p className="mt-3 text-sm text-red-600 flex items-center gap-1"><XCircle size={14}/>{deviceError}</p>}
-            </div>
-            <div className="grid grid-cols-1 gap-4">
-              {devices.map(d => (
-                <div key={d.id} className="bg-white p-5 rounded-3xl border border-slate-200 shadow-sm flex justify-between items-center group">
-                  <div className="min-w-0 flex-1 pr-4">
-                    {editingDevice?.id === d.id ? (
-                      <div className="flex items-center gap-2 mb-2">
-                        <input
-                          type="text"
-                          autoFocus
-                          maxLength={64}
-                          placeholder="留空恢复默认备注"
-                          className="flex-1 min-w-0 px-3 py-1 bg-slate-50 border border-slate-200 rounded-lg outline-none focus:ring-2 focus:ring-blue-500 text-sm"
-                          value={editingDevice.note}
-                          onChange={e => setEditingDevice({ ...editingDevice, note: e.target.value })}
-                          onKeyDown={e => { if (e.key === 'Enter') saveDeviceNote(); if (e.key === 'Escape') setEditingDevice(null); }}
-                        />
-                        <button onClick={saveDeviceNote} className="text-blue-600 hover:bg-blue-50 p-1.5 rounded-lg transition" title="保存"><Check size={18}/></button>
-                        <button onClick={() => setEditingDevice(null)} className="text-slate-400 hover:bg-slate-100 p-1.5 rounded-lg transition" title="取消"><X size={18}/></button>
-                      </div>
-                    ) : (
-                      <div className="flex items-center gap-2 mb-2">
-                        <h4 className="font-bold text-slate-800 truncate">{d.note || `设备 ${d.id}`}</h4>
-                        <span className="text-[10px] bg-slate-100 text-slate-500 px-2 py-0.5 rounded-full font-bold tracking-wide flex-shrink-0">ID: {d.id}</span>
-                        <button onClick={() => { setEditingDevice({ id: d.id, note: d.note || '' }); setDeviceError(''); }} className="text-slate-300 hover:text-blue-500 p-1 transition md:opacity-0 md:group-hover:opacity-100" title="修改备注"><Pencil size={14}/></button>
+              {deviceError && <Notice type="error" text={deviceError} className="mt-3" />}
+            </section>
+
+            {devices.length === 0 ? (
+              <EmptyState icon={Smartphone} title="还没有添加设备" text="添加 Bark 设备后，推送会同时转发到你的手机上。" />
+            ) : (
+              <section className="card divide-y divide-slate-100">
+                {devices.map(d => (
+                  <div key={d.id} className="group flex items-center gap-3 px-4 py-3.5">
+                    <div className="w-10 h-10 rounded-xl bg-indigo-50 text-indigo-600 flex items-center justify-center flex-shrink-0">
+                      <Smartphone size={18} />
+                    </div>
+                    <div className="min-w-0 flex-1">
+                      {editingDevice?.id === d.id ? (
+                        <div className="flex items-center gap-1.5">
+                          <input
+                            type="text"
+                            autoFocus
+                            maxLength={64}
+                            placeholder="留空则使用默认名称"
+                            className="input h-9"
+                            value={editingDevice.note}
+                            onChange={e => setEditingDevice({ ...editingDevice, note: e.target.value })}
+                            onKeyDown={e => { if (e.key === 'Enter') saveDeviceNote(); if (e.key === 'Escape') setEditingDevice(null); }}
+                          />
+                          <button onClick={saveDeviceNote} className="icon-btn text-indigo-600 hover:text-indigo-700" title="保存"><Check size={16}/></button>
+                          <button onClick={() => setEditingDevice(null)} className="icon-btn" title="取消"><X size={16}/></button>
+                        </div>
+                      ) : (
+                        <div className="flex items-center gap-2">
+                          <span className="font-medium text-slate-900 truncate">{d.note || `设备 ${d.id}`}</span>
+                          <span className="text-[11px] text-slate-400 font-mono flex-shrink-0">#{d.id}</span>
+                        </div>
+                      )}
+                      <p className="text-xs font-mono text-slate-400 truncate mt-0.5">{d.url}</p>
+                    </div>
+                    {editingDevice?.id !== d.id && (
+                      <div className="flex items-center gap-0.5 sm:opacity-0 sm:group-hover:opacity-100 sm:focus-within:opacity-100 transition">
+                        <button onClick={() => { setEditingDevice({ id: d.id, note: d.note || '' }); setDeviceError(''); }} className="icon-btn" title="修改备注"><Pencil size={15}/></button>
+                        <button onClick={() => deleteDevice(d)} className="icon-btn hover:!text-rose-600 hover:!bg-rose-50" title="删除设备"><Trash2 size={15}/></button>
                       </div>
                     )}
-                    <p className="text-sm font-mono text-slate-500 truncate">{d.url}</p>
                   </div>
-                  <button onClick={() => deleteDevice(d.id)} className="text-slate-300 hover:text-red-500 p-2 transition md:opacity-0 md:group-hover:opacity-100"><Trash2 size={20}/></button>
-                </div>
-              ))}
-            </div>
+                ))}
+              </section>
+            )}
           </div>
         )}
 
         {activeTab === 'data' && (
-          <div className="space-y-6 animate-in fade-in slide-in-from-bottom-2 duration-300">
-            <div className="bg-white rounded-3xl p-8 border border-slate-200 shadow-sm text-center">
-              <div className="w-16 h-16 bg-blue-50 rounded-full flex items-center justify-center mx-auto mb-6"><Database className="text-blue-500 w-8 h-8" /></div>
-              <h3 className="text-xl font-bold mb-2 text-slate-800">Meow 数据导出</h3>
-              <p className="text-slate-500 text-sm mb-8 leading-relaxed">导出的 JSON 将包含您所有的配置与历史记录。</p>
-              <button onClick={handleExport} className="inline-flex items-center gap-2 bg-slate-900 text-white px-10 py-3 rounded-2xl font-bold hover:bg-slate-800 transition"><Download size={20}/> 下载备份 JSON</button>
-            </div>
-            <div className="bg-white rounded-3xl p-8 border border-slate-200 shadow-sm text-center relative">
-              <h3 className="text-xl font-bold mb-6 text-slate-800">从备份恢复</h3>
-              {!importMode ? (
-                <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                  <button onClick={() => setImportMode('append')} className="p-6 rounded-3xl border-2 border-dashed border-slate-200 hover:border-blue-400 hover:bg-blue-50 transition"><PlusCircle className="mx-auto mb-2 text-slate-400" /><p className="font-bold">追加数据</p><p className="text-[10px] text-slate-400">保留现有设置</p></button>
-                  <button onClick={() => setImportMode('overwrite')} className="p-6 rounded-3xl border-2 border-dashed border-slate-200 hover:border-red-400 hover:bg-red-50 transition"><RefreshCcw className="mx-auto mb-2 text-slate-400" /><p className="font-bold text-red-600">清空并替换</p><p className="text-[10px] text-slate-400">以备份为准</p></button>
-                </div>
-              ) : (
+          <div className="space-y-4 fade-up">
+            {dataMessage.text && <Notice type={dataMessage.type} text={dataMessage.text} />}
+            <section className="card p-5 flex flex-col sm:flex-row sm:items-center gap-4">
+              <div className="w-11 h-11 rounded-xl bg-indigo-50 text-indigo-600 flex items-center justify-center flex-shrink-0"><Download size={20} /></div>
+              <div className="flex-1">
+                <h3 className="font-semibold text-slate-900">导出数据</h3>
+                <p className="text-sm text-slate-500 mt-1">导出一个 JSON 文件，包含你的设备和全部消息（不含回收站）。</p>
+              </div>
+              <button onClick={handleExport} disabled={loading} className="btn btn-secondary"><Download size={16}/> 下载备份</button>
+            </section>
+            <section className="card p-5">
+              <div className="flex items-center gap-4 mb-4">
+                <div className="w-11 h-11 rounded-xl bg-indigo-50 text-indigo-600 flex items-center justify-center flex-shrink-0"><Upload size={20} /></div>
                 <div>
-                  <p className="mb-4 text-sm font-semibold">模式：<span className={importMode === 'append' ? 'text-blue-600 font-bold' : 'text-red-600 font-bold'}>{importMode === 'append' ? '追加数据' : '覆盖原数据'}</span></p>
-                  <label className="inline-flex items-center gap-2 bg-blue-600 text-white px-8 py-3 rounded-2xl font-bold cursor-pointer hover:bg-blue-700 transition shadow-lg">
-                    <Upload size={20}/> 选择备份文件
-                    <input type="file" accept=".json" className="hidden" onChange={(e) => handleImport(e, importMode)} />
-                  </label>
-                  <button onClick={() => setImportMode(null)} className="block mx-auto mt-4 text-xs text-slate-400 hover:underline">取消导入</button>
+                  <h3 className="font-semibold text-slate-900">从备份导入</h3>
+                  <p className="text-sm text-slate-500 mt-1">选择导入方式，再选择 Meow 导出的备份文件。</p>
                 </div>
-              )}
-            </div>
+              </div>
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                {[
+                  { mode: 'append', title: '合并导入', text: '保留现有数据，追加备份里的内容', icon: PlusCircle, tone: 'indigo' },
+                  { mode: 'overwrite', title: '覆盖导入', text: '清空现有设备和消息，换成备份里的内容', icon: RefreshCcw, tone: 'rose' },
+                ].map(({ mode, title, text, icon: Icon, tone }) => (
+                  <label key={mode} className={`relative cursor-pointer rounded-xl border p-4 transition hover:shadow-sm ${tone === 'rose' ? 'border-slate-200 hover:border-rose-300 hover:bg-rose-50/40' : 'border-slate-200 hover:border-indigo-300 hover:bg-indigo-50/40'} ${loading ? 'pointer-events-none opacity-60' : ''}`}>
+                    <input type="file" accept=".json,application/json" className="sr-only" onChange={(e) => handleImport(e, mode)} />
+                    <div className="flex items-center gap-2 font-medium text-slate-900">
+                      <Icon size={16} className={tone === 'rose' ? 'text-rose-500' : 'text-indigo-500'} />
+                      <span className={tone === 'rose' ? 'text-rose-600' : ''}>{title}</span>
+                    </div>
+                    <p className="text-xs text-slate-500 mt-1.5">{text}</p>
+                  </label>
+                ))}
+              </div>
+            </section>
           </div>
         )}
+
         {activeTab === 'security' && (
-          <div className="space-y-6 animate-in fade-in slide-in-from-bottom-2 duration-300">
-            <div className="bg-white rounded-3xl p-8 border border-slate-200 shadow-sm max-w-lg">
-              <h3 className="text-xl font-bold mb-2 text-slate-800 flex items-center gap-2"><Key size={20}/> 修改用户名</h3>
-              <p className="text-slate-500 text-sm mb-6 break-all">当前用户名：<span className="font-mono font-bold text-slate-700">{username || user.username || '—'}</span></p>
-              {nameMessage.text && (
-                <div className={`mb-4 px-4 py-3 rounded-xl flex items-center gap-2 text-sm border ${nameMessage.type === 'success' ? 'bg-green-50 border-green-100 text-green-700' : 'bg-red-50 border-red-100 text-red-600'}`}>
-                  {nameMessage.type === 'success' ? <CheckCircle size={16}/> : <XCircle size={16}/>}{nameMessage.text}
-                </div>
-              )}
-              <form onSubmit={handleChangeUsername} className="space-y-4">
-                <input type="text" autoComplete="username" placeholder="新用户名（3-32 位字母、数字或 _ . -）" className={inputClass} value={nameInput.newUsername} onChange={e => {setNameInput({...nameInput, newUsername: e.target.value}); setNameMessage({ type: '', text: '' });}} />
-                <input type="password" autoComplete="current-password" placeholder="当前密码" className={inputClass} value={nameInput.password} onChange={e => {setNameInput({...nameInput, password: e.target.value}); setNameMessage({ type: '', text: '' });}} />
-                <button type="submit" disabled={loading} className="w-full bg-slate-900 text-white py-3 rounded-xl font-bold hover:bg-slate-800 transition flex justify-center items-center gap-2">
-                  {loading && <RefreshCcw size={18} className="animate-spin" />} 保存新用户名
-                </button>
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-4 fade-up">
+            <section className="card p-5">
+              <h3 className="font-semibold text-slate-900 flex items-center gap-2"><Key size={17} className="text-indigo-500"/> 修改用户名</h3>
+              <p className="text-sm text-slate-500 mt-1 mb-4 break-all">当前用户名：<span className="font-mono text-slate-700">{displayName || '—'}</span></p>
+              {nameMessage.text && <Notice type={nameMessage.type} text={nameMessage.text} className="mb-4" />}
+              <form onSubmit={handleChangeUsername} className="space-y-3">
+                <Field label="新用户名" hint="3–32 位，可用字母、数字和 _ . -">
+                  <input type="text" autoComplete="username" className="input" value={nameInput.newUsername} onChange={clearOnChange(setNameInput, nameInput, 'newUsername', () => setNameMessage({ type: '', text: '' }))} />
+                </Field>
+                <Field label="当前密码">
+                  <input type="password" autoComplete="current-password" className="input" value={nameInput.password} onChange={clearOnChange(setNameInput, nameInput, 'password', () => setNameMessage({ type: '', text: '' }))} />
+                </Field>
+                <button type="submit" disabled={loading} className="btn btn-dark w-full !mt-5">保存</button>
               </form>
-              <p className="mt-4 text-xs text-slate-400">推送 URL 不受影响，修改后无需更新 Bark 等应用的配置。</p>
-            </div>
-            <div className="bg-white rounded-3xl p-8 border border-slate-200 shadow-sm max-w-lg">
-              <h3 className="text-xl font-bold mb-2 text-slate-800 flex items-center gap-2"><Lock size={20}/> 修改密码</h3>
-              <p className="text-slate-500 text-sm mb-6">忘记密码时，可在登录页通过推送到已绑定设备的验证码找回。</p>
-              {pwMessage.text && (
-                <div className={`mb-4 px-4 py-3 rounded-xl flex items-center gap-2 text-sm border ${pwMessage.type === 'success' ? 'bg-green-50 border-green-100 text-green-700' : 'bg-red-50 border-red-100 text-red-600'}`}>
-                  {pwMessage.type === 'success' ? <CheckCircle size={16}/> : <XCircle size={16}/>}{pwMessage.text}
-                </div>
-              )}
-              <form onSubmit={handleChangePassword} className="space-y-4">
-                <input type="password" autoComplete="current-password" placeholder="当前密码" className={inputClass} value={pwInput.current} onChange={e => {setPwInput({...pwInput, current: e.target.value}); setPwMessage({ type: '', text: '' });}} />
-                <input type="password" autoComplete="new-password" placeholder="新密码（8-128 位）" className={inputClass} value={pwInput.newPassword} onChange={e => {setPwInput({...pwInput, newPassword: e.target.value}); setPwMessage({ type: '', text: '' });}} />
-                <input type="password" autoComplete="new-password" placeholder="确认新密码" className={inputClass} value={pwInput.confirmPassword} onChange={e => {setPwInput({...pwInput, confirmPassword: e.target.value}); setPwMessage({ type: '', text: '' });}} />
-                <button type="submit" disabled={loading} className="w-full bg-slate-900 text-white py-3 rounded-xl font-bold hover:bg-slate-800 transition flex justify-center items-center gap-2">
-                  {loading && <RefreshCcw size={18} className="animate-spin" />} 保存新密码
-                </button>
+              <p className="mt-3 text-xs text-slate-400">推送地址不会变，已经配置好的应用不用改。</p>
+            </section>
+            <section className="card p-5">
+              <h3 className="font-semibold text-slate-900 flex items-center gap-2"><Lock size={17} className="text-indigo-500"/> 修改密码</h3>
+              <p className="text-sm text-slate-500 mt-1 mb-4">忘记密码时，可以在登录页用推送到设备上的验证码找回。</p>
+              {pwMessage.text && <Notice type={pwMessage.type} text={pwMessage.text} className="mb-4" />}
+              <form onSubmit={handleChangePassword} className="space-y-3">
+                <Field label="当前密码">
+                  <input type="password" autoComplete="current-password" className="input" value={pwInput.current} onChange={clearOnChange(setPwInput, pwInput, 'current', () => setPwMessage({ type: '', text: '' }))} />
+                </Field>
+                <Field label="新密码">
+                  <input type="password" autoComplete="new-password" placeholder="至少 8 位" className="input" value={pwInput.newPassword} onChange={clearOnChange(setPwInput, pwInput, 'newPassword', () => setPwMessage({ type: '', text: '' }))} />
+                </Field>
+                <Field label="确认新密码">
+                  <input type="password" autoComplete="new-password" className="input" value={pwInput.confirmPassword} onChange={clearOnChange(setPwInput, pwInput, 'confirmPassword', () => setPwMessage({ type: '', text: '' }))} />
+                </Field>
+                <button type="submit" disabled={loading} className="btn btn-dark w-full !mt-5">保存</button>
               </form>
               {devices.length === 0 && (
-                <p className="mt-4 text-xs text-amber-600 flex items-center gap-1"><AlertTriangle size={14}/> 你还没有绑定任何设备，忘记密码时将无法收到验证码。</p>
+                <Notice type="warn" text="你还没有添加设备，忘记密码时会收不到验证码。" className="mt-4" />
               )}
-            </div>
+            </section>
           </div>
         )}
       </main>
     </div>
   );
 }
+
+function Logo({ size = 'sm', className = '' }) {
+  const box = size === 'lg' ? 'w-14 h-14 rounded-2xl' : 'w-8 h-8 rounded-lg';
+  return (
+    <div className={`${box} bg-gradient-to-br from-indigo-500 to-violet-600 flex items-center justify-center shadow-md shadow-indigo-500/30 ${className}`}>
+      <Send className="text-white" size={size === 'lg' ? 26 : 16} />
+    </div>
+  );
+}
+
+function AuthShell({ children }) {
+  return (
+    <div className="relative min-h-screen flex items-center justify-center p-4 overflow-hidden bg-slate-50">
+      <div className="pointer-events-none absolute -top-40 -left-32 w-[28rem] h-[28rem] rounded-full bg-indigo-200/50 blur-3xl" />
+      <div className="pointer-events-none absolute -bottom-40 -right-32 w-[28rem] h-[28rem] rounded-full bg-violet-200/40 blur-3xl" />
+      <div className="relative w-full max-w-sm card p-7 fade-up">{children}</div>
+    </div>
+  );
+}
+
+function Field({ label, hint, action, children }) {
+  return (
+    <div>
+      <div className="flex items-center justify-between">
+        <span className="label">{label}</span>
+        {action}
+      </div>
+      {children}
+      {hint && <p className="text-xs text-slate-400 mt-1.5">{hint}</p>}
+    </div>
+  );
+}
+
+function CopyButton({ copied, onClick }) {
+  return (
+    <button type="button" onClick={onClick} className={`icon-btn flex-shrink-0 ${copied ? '!text-emerald-600' : 'text-indigo-600'}`} title={copied ? '已复制' : '复制'}>
+      {copied ? <Check size={16} /> : <Copy size={16} />}
+    </button>
+  );
+}
+
