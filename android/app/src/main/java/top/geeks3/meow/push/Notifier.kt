@@ -8,7 +8,16 @@ import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.net.Uri
+import android.graphics.Bitmap
+import android.os.Looper
 import androidx.core.app.NotificationCompat
+import coil3.SingletonImageLoader
+import coil3.executeBlocking
+import coil3.request.ImageRequest
+import coil3.request.SuccessResult
+import coil3.request.allowHardware
+import coil3.toBitmap
+import kotlin.concurrent.thread
 import androidx.core.app.NotificationManagerCompat
 import androidx.core.content.ContextCompat
 import top.geeks3.meow.MainActivity
@@ -69,6 +78,20 @@ object Notifier {
     /** 弹出一条消息通知；识别出验证码时附带「复制验证码」按钮，复制后按钮变为「✅ 已复制」。 */
     fun showMessage(context: Context, msg: Message, copied: Boolean = false) {
         if (!canNotify(context)) return
+        val icon = msg.icon ?: return post(context, msg, copied, null)
+        // 图标需要先下载（Coil 有内存和磁盘缓存，重复的图标很快）；主线程上调用时放到后台线程，避免卡住界面
+        if (Looper.myLooper() == Looper.getMainLooper()) thread { post(context, msg, copied, loadIcon(context, icon)) }
+        else post(context, msg, copied, loadIcon(context, icon))
+    }
+
+    /** 下载并缩放消息图标，失败时返回 null（通知照常发出，只是不带图标）。 */
+    private fun loadIcon(context: Context, url: String): Bitmap? = runCatching {
+        val size = context.resources.getDimensionPixelSize(android.R.dimen.notification_large_icon_width)
+        val request = ImageRequest.Builder(context).data(url).size(size).allowHardware(false).build()
+        (SingletonImageLoader.get(context).executeBlocking(request) as? SuccessResult)?.image?.toBitmap()
+    }.getOrNull()
+
+    private fun post(context: Context, msg: Message, copied: Boolean, largeIcon: Bitmap?) {
         val notificationId = msg.id.toInt()
         val title = msg.title?.takeIf { it.isNotBlank() } ?: msg.subtitle?.takeIf { it.isNotBlank() } ?: "Meow"
         val text = msg.body.orEmpty()
@@ -92,6 +115,7 @@ object Notifier {
             .setAutoCancel(true)
             .setOnlyAlertOnce(true)
             .setContentIntent(contentIntent)
+        largeIcon?.let { builder.setLargeIcon(it) }
 
         OtpExtractor.extract(msg.body, msg.title, msg.subtitle)?.let { code ->
             val label = if (copied) "✅ 已复制" else "复制验证码 $code"

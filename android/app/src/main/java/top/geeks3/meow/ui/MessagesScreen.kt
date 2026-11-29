@@ -276,8 +276,11 @@ private fun MessageCard(
                 modifier = Modifier.padding(end = 12.dp).size(22.dp),
             )
         }
-        msg.icon?.let { MessageIcon(it) }
         Column(Modifier.weight(1f)) {
+            // 标题区：图标（若有）在左，标题 / 副标题在右；正文等放在下方，占满整张卡片的宽度
+            Row(verticalAlignment = Alignment.CenterVertically) {
+            msg.icon?.let { MessageIcon(it) }
+            Column(Modifier.weight(1f)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(
                     msg.title?.takeIf { it.isNotBlank() } ?: "无标题",
@@ -298,6 +301,8 @@ private fun MessageCard(
             }
             msg.subtitle?.takeIf { it.isNotBlank() }?.let {
                 Text(it, fontSize = 13.sp, color = c.secondary, modifier = Modifier.padding(top = 2.dp))
+            }
+            }
             }
             if (!msg.body.isNullOrEmpty()) {
                 Text(
@@ -328,7 +333,7 @@ private fun MessageIcon(url: String) {
         contentDescription = null,
         contentScale = ContentScale.Crop,
         onError = { failed = true },
-        modifier = Modifier.padding(end = 12.dp).size(40.dp).clip(RoundedRectangle(11.dp)).background(c.inset),
+        modifier = Modifier.padding(end = 10.dp).size(32.dp).clip(RoundedRectangle(9.dp)).background(c.inset),
     )
 }
 

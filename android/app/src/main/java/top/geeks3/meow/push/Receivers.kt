@@ -27,6 +27,7 @@ class CopyCodeReceiver : BroadcastReceiver() {
                 .putExtra("body", msg.body)
                 .putExtra("url", msg.url)
                 .putExtra("level", msg.level)
+                .putExtra("icon", msg.icon)
             return PendingIntent.getBroadcast(
                 context, msg.id.toInt(), intent,
                 PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
@@ -42,6 +43,7 @@ class CopyCodeReceiver : BroadcastReceiver() {
         val msg = Message(
             intent.getLongExtra("id", 0), intent.getStringExtra("title"), intent.getStringExtra("subtitle"),
             intent.getStringExtra("body"), null, null, intent.getStringExtra("url"), intent.getStringExtra("level"),
+            intent.getStringExtra("icon"),
         )
         Notifier.showMessage(context, msg, copied = true)
     }
