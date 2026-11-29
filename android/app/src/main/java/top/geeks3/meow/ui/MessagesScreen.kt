@@ -69,6 +69,13 @@ import top.geeks3.meow.ui.glass.LocalBackdrop
 import top.geeks3.meow.ui.glass.LocalGlassColors
 import top.geeks3.meow.ui.glass.TextLink
 import top.geeks3.meow.ui.glass.glass
+import top.geeks3.meow.ui.glass.card
+import top.geeks3.meow.ui.glass.PlainIconButton
+import com.kyant.shapes.Capsule
+import androidx.compose.ui.graphics.compositeOver
+import androidx.compose.foundation.background
+import androidx.compose.ui.draw.clip
+import androidx.compose.foundation.layout.height
 import top.geeks3.meow.ui.glass.inset
 import java.time.Duration
 import java.time.LocalDateTime
@@ -256,10 +263,7 @@ private fun MessageCard(
     val highlighted = selecting && checked
     Row(
         Modifier.fillMaxWidth()
-            .glass(
-                LocalBackdrop.current, RoundedRectangle(24.dp),
-                if (highlighted) c.accent.copy(alpha = if (c.dark) 0.28f else 0.16f) else c.surface,
-            )
+            .card(22.dp, if (highlighted) c.accent.copy(alpha = if (c.dark) 0.22f else 0.08f).compositeOver(c.card) else Color.Unspecified)
             .combinedClickable(onClick = { if (selecting) onToggle() }, onLongClick = onLongPress)
             .padding(16.dp),
     ) {
@@ -275,17 +279,17 @@ private fun MessageCard(
                 Text(
                     msg.title?.takeIf { it.isNotBlank() } ?: "无标题",
                     fontWeight = FontWeight.SemiBold, fontSize = 16.sp, maxLines = 1, overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.weight(1f),
+                    modifier = Modifier.weight(1f).padding(end = 10.dp),
                 )
                 Text(formatServerTime(msg.createdAt), fontSize = 12.sp, color = c.secondary)
                 if (!selecting) {
                     Box(Modifier.size(8.dp))
                     if (trash) {
-                        GlassIconButton(Icons.Filled.Restore, "恢复", onRestore, enabled = !busy, size = 34.dp, iconTint = c.accent)
+                        PlainIconButton(Icons.Filled.Restore, "恢复", onRestore, enabled = !busy, size = 32.dp, iconTint = c.accent)
                         Box(Modifier.size(6.dp))
-                        GlassIconButton(Icons.Filled.DeleteForever, "永久删除", onPurge, enabled = !busy, size = 34.dp, iconTint = c.danger)
+                        PlainIconButton(Icons.Filled.DeleteForever, "永久删除", onPurge, enabled = !busy, size = 32.dp, iconTint = c.danger)
                     } else {
-                        GlassIconButton(Icons.Filled.Delete, "删除", onDelete, enabled = !busy, size = 34.dp, iconTint = c.secondary)
+                        PlainIconButton(Icons.Filled.Delete, "删除", onDelete, enabled = !busy, size = 32.dp, iconTint = c.secondary)
                     }
                 }
             }
@@ -322,10 +326,15 @@ private fun CodeBadge(code: String) {
             copied = false
         }
     }
-    LiquidButton({ copyCode(context, code); copied = true }, height = 40.dp, horizontalPadding = 14.dp, tint = c.accent) {
-        Icon(Icons.Filled.Key, null, Modifier.size(16.dp))
-        Text(code, fontFamily = FontFamily.Monospace, fontWeight = FontWeight.Bold, fontSize = 17.sp, letterSpacing = 2.sp)
+    Row(
+        Modifier.clip(Capsule()).background(c.accent).clickable { copyCode(context, code); copied = true }
+            .height(38.dp).padding(horizontal = 14.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        Icon(Icons.Filled.Key, null, Modifier.size(16.dp), tint = Color.White)
+        Text(code, fontFamily = FontFamily.Monospace, fontWeight = FontWeight.Bold, fontSize = 17.sp, letterSpacing = 2.sp, color = Color.White)
         if (copied) Icon(Icons.Filled.Check, "已复制", Modifier.size(18.dp), tint = Color.White)
-        else Icon(Icons.Filled.ContentCopy, "复制验证码", Modifier.size(16.dp))
+        else Icon(Icons.Filled.ContentCopy, "复制验证码", Modifier.size(16.dp), tint = Color.White)
     }
 }

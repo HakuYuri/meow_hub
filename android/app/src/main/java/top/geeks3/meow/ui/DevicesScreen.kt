@@ -35,6 +35,7 @@ import top.geeks3.meow.ui.glass.ErrorText
 import top.geeks3.meow.ui.glass.GlassCard
 import top.geeks3.meow.ui.glass.GlassField
 import top.geeks3.meow.ui.glass.GlassIconButton
+import top.geeks3.meow.ui.glass.PlainIconButton
 import top.geeks3.meow.ui.glass.LocalGlassColors
 import top.geeks3.meow.ui.glass.PrimaryButton
 
@@ -106,9 +107,9 @@ fun DevicesScreen(vm: AppViewModel, toast: (String) -> Unit, modifier: Modifier)
                             Text(d.url, fontFamily = FontFamily.Monospace, fontSize = 12.sp, color = c.secondary,
                                 maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 2.dp))
                         }
-                        GlassIconButton(Icons.Filled.Edit, "修改备注", { editing = d }, size = 40.dp)
+                        PlainIconButton(Icons.Filled.Edit, "修改备注", { editing = d }, size = 36.dp)
                         androidx.compose.foundation.layout.Spacer(Modifier.padding(4.dp))
-                        GlassIconButton(Icons.Filled.Delete, "删除", { deleting = d }, size = 40.dp, iconTint = c.danger)
+                        PlainIconButton(Icons.Filled.Delete, "删除", { deleting = d }, size = 36.dp, iconTint = c.danger)
                     }
                 }
             }

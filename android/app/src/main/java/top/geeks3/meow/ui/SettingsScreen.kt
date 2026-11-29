@@ -51,7 +51,7 @@ import top.geeks3.meow.push.PushService
 import top.geeks3.meow.push.PushState
 import top.geeks3.meow.ui.glass.GlassCard
 import top.geeks3.meow.ui.glass.GlassField
-import top.geeks3.meow.ui.glass.GlassIconButton
+import top.geeks3.meow.ui.glass.PlainIconButton
 import top.geeks3.meow.ui.glass.LiquidToggle
 import top.geeks3.meow.ui.glass.LocalGlassColors
 import top.geeks3.meow.ui.glass.SecondaryButton
@@ -195,7 +195,7 @@ private fun ColumnScope.CopyRow(text: String, onCopied: () -> Unit) {
     Row(Modifier.fillMaxWidth().inset(c.inset).padding(start = 12.dp, end = 4.dp, top = 4.dp, bottom = 4.dp),
         verticalAlignment = Alignment.CenterVertically) {
         Text(text, fontFamily = FontFamily.Monospace, fontSize = 13.sp, modifier = Modifier.weight(1f))
-        GlassIconButton(
+        PlainIconButton(
             if (copied) Icons.Filled.Check else Icons.Filled.ContentCopy, if (copied) "已复制" else "复制",
             {
                 val cm = context.getSystemService(android.content.ClipboardManager::class.java)
@@ -203,7 +203,7 @@ private fun ColumnScope.CopyRow(text: String, onCopied: () -> Unit) {
                 copied = true
                 onCopied()
             },
-            size = 40.dp, iconTint = if (copied) c.success else Color.Unspecified,
+            size = 36.dp, iconTint = if (copied) c.success else c.text,
         )
     }
 }

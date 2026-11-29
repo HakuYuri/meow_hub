@@ -96,7 +96,7 @@ fun GlassPage(
             ) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Column(Modifier.weight(1f)) {
-                        Text(title, fontSize = 30.sp, fontWeight = FontWeight.Bold, color = c.text)
+                        Text(title, fontSize = 28.sp, fontWeight = FontWeight.Bold, color = c.text)
                         if (subtitle != null) Text(subtitle, fontSize = 13.sp, color = c.secondary)
                     }
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically, content = actions)

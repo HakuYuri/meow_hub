@@ -28,7 +28,12 @@ android {
 
     buildTypes {
         release {
-            isMinifyEnabled = false
+            // R8 压缩与优化：Compose 在未优化的 debug 包里明显更慢，测流畅度请用 release 包
+            isMinifyEnabled = true
+            isShrinkResources = true
+            proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"))
+            // 本地自用：沿用调试签名，可以直接覆盖安装 debug 包并保留登录；正式发布请换成自己的签名
+            signingConfig = signingConfigs.getByName("debug")
         }
     }
 

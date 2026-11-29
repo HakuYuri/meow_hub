@@ -4,6 +4,7 @@ import android.Manifest
 import android.content.pm.PackageManager
 import android.os.Build
 import android.os.Bundle
+import android.provider.Settings
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -31,6 +32,9 @@ import androidx.compose.material.icons.filled.Smartphone
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.unit.Density
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -68,14 +72,40 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
+        requestHighRefreshRate()
         setContent {
+            // 整体缩小界面：同样的屏幕显示更多内容，字号随之等比变小
+            val density = LocalDensity.current
+            CompositionLocalProvider(LocalDensity provides Density(density.density * UI_SCALE, density.fontScale)) {
             MeowTheme {
                 val vm: AppViewModel = viewModel()
                 if (vm.session == null) GlassRoot { AuthScreen(vm) } else MainScreen(vm)
             }
+            }
         }
     }
+
+    /**
+     * 申请当前分辨率下最高、但不超过系统刷新率上限的显示模式。
+     * vivo 等系统默认把不在其名单里的应用限制在 60Hz，需要应用自己声明想要高刷新率。
+     */
+    private fun requestHighRefreshRate() {
+        val display = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) display else @Suppress("DEPRECATION") windowManager.defaultDisplay
+        display ?: return
+        val current = display.mode
+        val limit = listOf("peak_refresh_rate", "vivo_screen_refresh_rate_mode")
+            .mapNotNull { key -> runCatching { Settings.System.getString(contentResolver, key)?.toFloat() }.getOrNull() }
+            .filter { it >= 60f }
+            .minOrNull() ?: Float.MAX_VALUE
+        val best = display.supportedModes
+            .filter { it.physicalWidth == current.physicalWidth && it.physicalHeight == current.physicalHeight && it.refreshRate <= limit + 0.5f }
+            .maxByOrNull { it.refreshRate } ?: return
+        window.attributes = window.attributes.apply { preferredDisplayModeId = best.modeId }
+    }
 }
+
+/** 界面整体缩放比例（相对系统默认密度）。 */
+private const val UI_SCALE = 0.88f
 
 private enum class Tab(val label: String, val icon: ImageVector) {
     Messages("消息", Icons.Filled.Notifications),

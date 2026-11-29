@@ -7,7 +7,6 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.scaleIn
 import androidx.compose.animation.scaleOut
-import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -47,12 +46,13 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.foundation.border
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.focus.FocusDirection
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.BlendMode
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.isSpecified
@@ -103,10 +103,14 @@ data class GlassColors(
     /** 玻璃内的凹陷区域（正文块、输入框） */
     val inset: Color,
     val outline: Color,
+    /** 页面背景 */
+    val background: Color,
+    /** 内容卡片（不透明，不取样背景） */
+    val card: Color,
 )
 
 val LocalGlassColors = staticCompositionLocalOf {
-    GlassColors(false, Color.Black, Color.Gray, Color.Blue, Color.Red, Color.Green, Color.White, Color.White, Color.White, Color.Gray)
+    GlassColors(false, Color.Black, Color.Gray, Color.Blue, Color.Red, Color.Green, Color.White, Color.White, Color.White, Color.Gray, Color.White, Color.White)
 }
 
 @Composable
@@ -120,8 +124,10 @@ fun rememberGlassColors(dark: Boolean = isSystemInDarkTheme()): GlassColors = re
         success = Color(0xFF30D158),
         surface = Color(0xFF12161F).copy(alpha = 0.42f),
         surfaceStrong = Color(0xFF12161F).copy(alpha = 0.62f),
-        inset = Color.White.copy(alpha = 0.07f),
-        outline = Color.White.copy(alpha = 0.12f),
+        inset = Color(0xFF22262F),
+        outline = Color.White.copy(alpha = 0.08f),
+        background = Color(0xFF0B0D12),
+        card = Color(0xFF16191F),
     ) else GlassColors(
         dark = false,
         text = Color(0xFF0F172A),
@@ -131,8 +137,10 @@ fun rememberGlassColors(dark: Boolean = isSystemInDarkTheme()): GlassColors = re
         success = Color(0xFF1FA855),
         surface = Color.White.copy(alpha = 0.45f),
         surfaceStrong = Color.White.copy(alpha = 0.7f),
-        inset = Color.White.copy(alpha = 0.55f),
-        outline = Color(0xFF0F172A).copy(alpha = 0.08f),
+        inset = Color(0xFFF2F4F7),
+        outline = Color(0xFF0F172A).copy(alpha = 0.07f),
+        background = Color(0xFFF7F8FA),
+        card = Color.White,
     )
 }
 
@@ -144,34 +152,11 @@ val LocalBackdrop = staticCompositionLocalOf<Backdrop> { emptyBackdrop() }
 /** 整屏内容层（背景 + 页面）：底部标签栏、弹窗等浮在页面之上的玻璃从这里取样。 */
 val LocalRootBackdrop = staticCompositionLocalOf<Backdrop> { emptyBackdrop() }
 
-/** 柔和的彩色光斑背景，给玻璃提供可折射的色彩。 */
+/** 纯色页面背景。（彩色光斑背景已去掉：卡片不再取样背景，渲染开销更低） */
 @Composable
 fun GlassBackground(modifier: Modifier = Modifier) {
     val c = LocalGlassColors.current
-    Canvas(modifier.fillMaxSize()) {
-        val w = size.width
-        val h = size.height
-        if (c.dark) {
-            drawRect(Color(0xFF070A12))
-            blob(Color(0xFF1D4ED8), Offset(w * 0.1f, h * 0.12f), w * 0.85f, 0.55f)
-            blob(Color(0xFF7C3AED), Offset(w * 0.95f, h * 0.38f), w * 0.8f, 0.45f)
-            blob(Color(0xFF0891B2), Offset(w * 0.2f, h * 0.78f), w * 0.9f, 0.4f)
-            blob(Color(0xFFDB2777), Offset(w * 0.9f, h * 0.95f), w * 0.6f, 0.3f)
-        } else {
-            drawRect(Color(0xFFF1F4FB))
-            blob(Color(0xFF7DB4FF), Offset(w * 0.05f, h * 0.1f), w * 0.9f, 0.75f)
-            blob(Color(0xFFC4B5FD), Offset(w * 1f, h * 0.35f), w * 0.85f, 0.7f)
-            blob(Color(0xFF7EE7F2), Offset(w * 0.15f, h * 0.75f), w * 0.9f, 0.6f)
-            blob(Color(0xFFFFB8D9), Offset(w * 0.95f, h * 0.95f), w * 0.7f, 0.55f)
-        }
-    }
-}
-
-private fun androidx.compose.ui.graphics.drawscope.DrawScope.blob(color: Color, center: Offset, radius: Float, alpha: Float) {
-    drawCircle(
-        Brush.radialGradient(listOf(color.copy(alpha = alpha), color.copy(alpha = 0f)), center, radius),
-        radius, center,
-    )
+    Box(modifier.fillMaxSize().background(c.background))
 }
 
 class OverlayHost {
@@ -255,13 +240,44 @@ fun GlassCard(
     strong: Boolean = false,
     content: @Composable ColumnScope.() -> Unit,
 ) {
+    Column(modifier.card(corner).padding(padding), content = content)
+}
+
+/**
+ * 内容卡片：不透明表面 + 细描边 + 很淡的投影。
+ * 卡片背后只有纯色背景，取样折射没有视觉收益，用普通表面省下每张卡片的模糊开销。
+ */
+@Composable
+fun Modifier.card(corner: Dp = 24.dp, color: Color = Color.Unspecified): Modifier {
     val c = LocalGlassColors.current
-    Column(
-        modifier
-            .glass(LocalBackdrop.current, RoundedRectangle(corner), if (strong) c.surfaceStrong else c.surface)
-            .padding(padding),
-        content = content,
-    )
+    val shape = RoundedRectangle(corner)
+    return this
+        .shadow(if (c.dark) 0.dp else 3.dp, shape, ambientColor = Color(0x14000000), spotColor = Color(0x1F000000))
+        .clip(shape)
+        .background(if (color.isSpecified) color else c.card)
+        .border(0.5.dp, c.outline, shape)
+}
+
+/** 轻量圆形图标按钮：不取样背景，用在列表卡片里。 */
+@Composable
+fun PlainIconButton(
+    icon: ImageVector,
+    contentDescription: String,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    enabled: Boolean = true,
+    iconTint: Color = Color.Unspecified,
+    size: Dp = 34.dp,
+) {
+    val c = LocalGlassColors.current
+    Box(
+        modifier.size(size).clip(Capsule()).background(c.inset)
+            .clickable(enabled = enabled, role = Role.Button, onClick = onClick),
+        contentAlignment = Alignment.Center,
+    ) {
+        Icon(icon, contentDescription, Modifier.size(size * 0.5f),
+            tint = (if (iconTint.isSpecified) iconTint else c.secondary).copy(alpha = if (enabled) 1f else 0.4f))
+    }
 }
 
 /** 玻璃内的凹陷块，用来放正文、验证码等。 */
