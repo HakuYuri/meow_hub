@@ -133,7 +133,7 @@ cd android
 meow.defaultServer=https://meow-api.example.com
 ```
 
-release 包默认沿用本机调试签名，方便直接覆盖安装；正式分发前请在 `app/build.gradle.kts` 里换成自己的签名。App 会向系统申请高刷新率（不超过系统设置的上限），否则 vivo 等系统会把它限制在 60Hz。
+release 包的签名从 `android/local.properties` 读取（`meow.signing.storeFile`、`meow.signing.storePassword`、`meow.signing.keyAlias`、`meow.signing.keyPassword`），没有配置时回退为本机调试签名。App 会向系统申请高刷新率（不超过系统设置的上限），否则 vivo 等系统会把它限制在 60Hz。
 
 App 用前台服务保持与后端的长连接来接收推送（`POST /stream`，Server-Sent Events），通知栏会常驻一个低优先级图标。国产系统需要允许 Meow 后台运行和自启动。液态玻璃效果需要 Android 13 及以上，更早的系统会自动退化为普通半透明样式。
 

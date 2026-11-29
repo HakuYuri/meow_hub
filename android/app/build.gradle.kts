@@ -10,12 +10,26 @@ plugins {
 val localProps = Properties().apply {
     rootProject.file("local.properties").takeIf { it.exists() }?.inputStream()?.use { load(it) }
 }
-val defaultServer = localProps.getProperty("meow.defaultServer", "").trim().trimEnd('/')
+// 也可用 -Pmeow.defaultServer=... 覆盖（发布公开版时传空值，保证不内置任何服务器）
+val defaultServer = (providers.gradleProperty("meow.defaultServer").orNull
+    ?: localProps.getProperty("meow.defaultServer", "")).trim().trimEnd('/')
 
 android {
     namespace = "top.geeks3.meow"
     compileSdk = 37
     buildToolsVersion = "37.0.0"
+
+    // 发布签名从 local.properties 读取（不纳入版本库）：
+    //   meow.signing.storeFile / storePassword / keyAlias / keyPassword
+    // 没有配置时 release 包回退为调试签名，方便自行编译自用
+    val releaseSigning = localProps.getProperty("meow.signing.storeFile")?.let { path ->
+        signingConfigs.create("release") {
+            storeFile = file(path)
+            storePassword = localProps.getProperty("meow.signing.storePassword")
+            keyAlias = localProps.getProperty("meow.signing.keyAlias")
+            keyPassword = localProps.getProperty("meow.signing.keyPassword")
+        }
+    }
 
     defaultConfig {
         applicationId = "top.geeks3.meow"
@@ -32,8 +46,7 @@ android {
             isMinifyEnabled = true
             isShrinkResources = true
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"))
-            // 本地自用：沿用调试签名，可以直接覆盖安装 debug 包并保留登录；正式发布请换成自己的签名
-            signingConfig = signingConfigs.getByName("debug")
+            signingConfig = releaseSigning ?: signingConfigs.getByName("debug")
         }
     }
 
