@@ -17,6 +17,8 @@ data class Message(
     val url: String?,
     /** Bark 参数：active / timeSensitive / passive / critical */
     val level: String?,
+    /** Bark 参数：自定义图标地址；没有或为 Bark 默认头像时为 null */
+    val icon: String? = null,
 ) {
     companion object {
         fun from(o: JSONObject): Message {
@@ -30,6 +32,7 @@ data class Message(
                 deletedAt = o.str("deleted_at"),
                 url = params?.str("url")?.takeIf { it.isNotBlank() },
                 level = params?.str("level"),
+                icon = params?.str("icon")?.trim()?.takeIf { isCustomIcon(it) },
             )
         }
     }
@@ -37,6 +40,12 @@ data class Message(
     fun matches(query: String): Boolean =
         query.isBlank() || listOfNotNull(title, subtitle, body).any { it.contains(query, ignoreCase = true) }
 }
+
+/** Bark 默认头像不算自定义图标，这类消息保持纯文字样式。 */
+private val DEFAULT_ICONS = setOf("https://day.app/assets/images/avatar.jpg", "https://day.app/assets/images/avatar.png")
+
+private fun isCustomIcon(url: String) =
+    (url.startsWith("https://") || url.startsWith("http://")) && url.substringBefore('?').trimEnd('/') !in DEFAULT_ICONS
 
 data class Device(val id: Long, val url: String, val note: String?)
 

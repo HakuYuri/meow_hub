@@ -57,6 +57,8 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.kyant.shapes.RoundedRectangle
 import kotlinx.coroutines.delay
+import coil3.compose.AsyncImage
+import androidx.compose.ui.layout.ContentScale
 import top.geeks3.meow.data.Message
 import top.geeks3.meow.data.formatServerTime
 import top.geeks3.meow.data.parseServerTime
@@ -274,6 +276,7 @@ private fun MessageCard(
                 modifier = Modifier.padding(end = 12.dp).size(22.dp),
             )
         }
+        msg.icon?.let { MessageIcon(it) }
         Column(Modifier.weight(1f)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(
@@ -312,6 +315,21 @@ private fun MessageCard(
             }
         }
     }
+}
+
+/** 消息图标（Bark 的 icon 参数）；加载失败时隐藏，回到纯文字样式。 */
+@Composable
+private fun MessageIcon(url: String) {
+    val c = LocalGlassColors.current
+    var failed by remember(url) { mutableStateOf(false) }
+    if (failed) return
+    AsyncImage(
+        model = url,
+        contentDescription = null,
+        contentScale = ContentScale.Crop,
+        onError = { failed = true },
+        modifier = Modifier.padding(end = 12.dp).size(40.dp).clip(RoundedRectangle(11.dp)).background(c.inset),
+    )
 }
 
 /** 验证码胶囊：点按复制，复制后短暂显示 ✅。 */
