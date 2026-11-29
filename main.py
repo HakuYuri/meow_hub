@@ -30,6 +30,20 @@ SERVER_VERSION = "1.1.0"
 #   MEOW_REGISTRATION=closed  关闭注册，只能用 `python manage.py create-user` 建号
 REGISTRATION_MODE = os.environ.get("MEOW_REGISTRATION", "open").strip().lower()
 INVITE_CODE = os.environ.get("MEOW_INVITE_CODE", "").strip()
+
+def env_int(name: str, default: int) -> int:
+    try:
+        return int(os.environ.get(name, default))
+    except ValueError:
+        return default
+
+# 转发跳数：外部推送默认可再经过 PUSH_TTL_DEFAULT 个 Meow 节点转发，自带的 meow_ttl 不超过 PUSH_TTL_MAX
+PUSH_TTL_FIELD = "meow_ttl"
+PUSH_TTL_DEFAULT = env_int("MEOW_PUSH_TTL", 3)
+PUSH_TTL_MAX = env_int("MEOW_PUSH_TTL_MAX", 5)
+# 推送熔断：同一账号在任一窗口内超过上限，暂停接收推送 PUSH_COOLDOWN 秒
+PUSH_LIMITS = [(60, env_int("MEOW_PUSH_PER_MINUTE", 30)), (3600, env_int("MEOW_PUSH_PER_HOUR", 300))]
+PUSH_COOLDOWN = env_int("MEOW_PUSH_COOLDOWN", 300)
 if REGISTRATION_MODE not in ("open", "invite", "closed"):
     raise SystemExit(f"MEOW_REGISTRATION 只能是 open / invite / closed，当前为 {REGISTRATION_MODE!r}")
 if REGISTRATION_MODE == "invite" and not INVITE_CODE:
@@ -399,11 +413,58 @@ def unsubscribe(user_id: int, queue: asyncio.Queue):
 def sse_event(event: str, data: Any) -> str:
     return f"event: {event}\ndata: {json.dumps(data, ensure_ascii=False)}\n\n"
 
+def read_push_ttl(data: dict) -> int:
+    raw = data.pop(PUSH_TTL_FIELD, None)
+    try:
+        ttl = PUSH_TTL_DEFAULT if raw is None else int(raw)
+    except (TypeError, ValueError):
+        ttl = PUSH_TTL_DEFAULT
+    return max(0, min(ttl, PUSH_TTL_MAX))
+
+# 熔断状态只在进程内存中，重启后清空
+_push_hits: Dict[int, List[float]] = {}
+_push_blocked_until: Dict[int, float] = {}
+
+def check_push_rate(db: Session, user: "User"):
+    now = time.monotonic()
+    blocked_until = _push_blocked_until.get(user.id, 0)
+    if now < blocked_until:
+        raise push_rejected(blocked_until - now)
+    longest = max(window for window, _ in PUSH_LIMITS)
+    hits = [t for t in _push_hits.get(user.id, []) if now - t < longest]
+    hits.append(now)
+    _push_hits[user.id] = hits
+    for window, limit in PUSH_LIMITS:
+        if sum(1 for t in hits if now - t < window) > limit:
+            _push_blocked_until[user.id] = now + PUSH_COOLDOWN
+            _push_hits.pop(user.id, None)
+            logging.warning(f"Push circuit breaker tripped for user {user.id}: >{limit} pushes in {window}s")
+            # 给用户留一条系统消息（不转发给子设备，避免进一步放大）
+            notice = PushMessage(
+                user_id=user.id,
+                title="Meow 已暂停接收推送",
+                body=(f"{window // 60} 分钟内收到超过 {limit} 条推送，可能存在推送回环或被人刷屏，"
+                      f"已暂停接收 {PUSH_COOLDOWN // 60} 分钟，期间发来的推送会被拒绝。"
+                      "如果推送地址可能已泄露，请留意异常消息。"),
+                raw_params={"group": "Meow"},
+            )
+            db.add(notice)
+            db.commit()
+            publish_to_user(user.id, "message", message_dict(notice))
+            raise push_rejected(PUSH_COOLDOWN)
+
+def push_rejected(seconds: float) -> HTTPException:
+    seconds = max(1, int(seconds + 0.999))
+    wait = f"{(seconds + 59) // 60} 分钟" if seconds >= 60 else f"{seconds} 秒"
+    return HTTPException(status_code=429, detail=f"推送过于频繁，已暂停接收，请 {wait}后再试", headers={"Retry-After": str(seconds)})
+
 async def process_incoming_push(db: Session, token: str, data: dict):
     user = db.query(User).filter(User.token == token).first()
     if not user: return False
+    ttl = read_push_ttl(data)
     if not data.get("title") and not data.get("body") and not data.get("markdown"):
         return True
+    check_push_rate(db, user)
     msg = PushMessage(
         user_id=user.id,
         title=data.get("title"),
@@ -414,8 +475,10 @@ async def process_incoming_push(db: Session, token: str, data: dict):
     db.add(msg)
     db.commit()
     publish_to_user(user.id, "message", message_dict(msg))
-    urls = [d.url for d in user.devices]
-    await message_queue.put({"urls": urls, "payload": data})
+    # TTL 用尽则只保存不转发，防止 Meow 之间的转发回环
+    urls = [d.url for d in user.devices] if ttl > 0 else []
+    if urls:
+        await message_queue.put({"urls": urls, "payload": {**data, PUSH_TTL_FIELD: ttl - 1}})
     return True
 
 # --- API 路由 (管理类全部改为 POST) ---
@@ -543,6 +606,8 @@ async def get_config(req: AuthBase, db: Session = Depends(get_db)):
 @app.post("/config/add")
 async def add_device(req: AddDeviceRequest, db: Session = Depends(get_db)):
     user = verify_user(db, req.token, req.password)
+    if user.token in re.split(r"[/?#&=]", req.url):
+        raise HTTPException(status_code=400, detail="这是你自己的 Meow 推送地址，添加后消息会循环转发，请填写 Bark 设备的地址")
     note = resolve_device_note(req.note, [d.note for d in user.devices])
     new_device = DownstreamDevice(user_id=user.id, url=req.url, note=note)
     db.add(new_device)
@@ -685,6 +750,8 @@ async def import_data(req: ImportRequest, db: Session = Depends(get_db)):
     if "devices" in req.data:
         notes = [] if req.mode == "overwrite" else [d.note for d in user.devices]
         for d in req.data["devices"]:
+            if user.token in re.split(r"[/?#&=]", d.get("url") or ""):
+                continue  # 跳过指向自己的地址，避免推送回环
             note = (d.get("note") or "").strip()[:DEVICE_NOTE_MAX_LEN] or default_device_note(notes)
             notes.append(note)
             db.add(DownstreamDevice(user_id=user.id, url=d["url"], note=note))
